@@ -15,6 +15,100 @@ import SwiftData
 @MainActor
 struct Disaster_ReadyTests {
 
+    @Test func householdPlanSuggestionUsesEntriesWithoutChangingThem() {
+        let plan = HouseholdPlan(reunionPoint: "Møteplassen", evacuationDestination: "Vårt alternativ", shelterZone: "", gasShutoffNote: "", medicalLead: "", petLead: "", familyPassword: "Behold")
+        let household = HouseholdProfile(countryCode: "NO", householdSize: 2, hasSpecialAssistanceNeeds: true, preparednessBuddy: "Vår kontakt")
+        let steps = HouseholdPlanSuggestion.steps(plan: plan, household: household, language: .norwegian)
+        #expect(steps.map(\.id) == ["people", "meeting", "destination", "contact"])
+        #expect(steps[0].detail.contains("hjelper"))
+        #expect(steps[1].detail.contains("Møteplassen"))
+        #expect(steps[2].detail.contains("Vårt alternativ"))
+        #expect(steps[2].detail.contains("bekrefter"))
+        #expect(steps[3].detail.contains("Vår kontakt"))
+        #expect(plan.reunionPoint == "Møteplassen")
+        #expect(plan.evacuationDestination == "Vårt alternativ")
+        #expect(plan.familyPassword == "Behold")
+    }
+
+    @Test func emptyPlanSuggestionGivesCalmPromptsWithoutInventingPlaces() {
+        let plan = HouseholdPlan(reunionPoint: "", evacuationDestination: "", shelterZone: "", gasShutoffNote: "", medicalLead: "", petLead: "", familyPassword: "")
+        let household = HouseholdProfile(countryCode: "NO", householdSize: 1)
+        for language in [AppLanguage.english, .norwegian, .thai] {
+            let steps = HouseholdPlanSuggestion.steps(plan: plan, household: household, language: language)
+            #expect(steps.count == 4)
+            #expect(steps.allSatisfy { !$0.title.isEmpty && !$0.detail.isEmpty })
+        }
+        let norwegian = HouseholdPlanSuggestion.steps(plan: plan, household: household, language: .norwegian)
+        #expect(norwegian[1].detail.contains("velger en møteplass"))
+        #expect(norwegian.allSatisfy { !$0.detail.contains("Mangler") && !$0.detail.contains("Ikke angitt") })
+        #expect(plan.reunionPoint.isEmpty)
+        #expect(plan.evacuationDestination.isEmpty)
+    }
+
+    @Test func upgradingBuild8KeepsExistingBirthDateAndAddsOptionalAddress() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("build8.store")
+        let date = Date(timeIntervalSince1970: 1_000_000_000)
+        func createBuild8Store() throws {
+            let schema = Schema([PreAddressSchema.FamilyContact.self, ImportantNumber.self, HouseholdPlan.self, HouseholdRole.self, SupplyItem.self])
+            let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: url))
+            let context = ModelContext(container)
+            context.insert(PreAddressSchema.FamilyContact(name: "Nabo", role: "Venn", phoneNumber: "12345678", notes: "Bevart merknad", isHouseholdMember: false, birthDate: date))
+            try context.save()
+        }
+        try createBuild8Store()
+        func upgradeAndAddAddress() throws {
+            let schema = Schema([FamilyContact.self, ImportantNumber.self, HouseholdPlan.self, HouseholdRole.self, SupplyItem.self])
+            let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: url))
+            let context = ModelContext(container)
+            let contact = try #require(context.fetch(FetchDescriptor<FamilyContact>()).first)
+            #expect(contact.birthDate == date)
+            #expect(contact.address == nil)
+            #expect(contact.name == "Nabo")
+            #expect(contact.phoneNumber == "12345678")
+            #expect(contact.notes == "Bevart merknad")
+            #expect(!contact.isHouseholdMember)
+            contact.address = "Testveien 12, 0123 Teststed"
+            try context.save()
+        }
+        try upgradeAndAddAddress()
+        let schema = Schema([FamilyContact.self, ImportantNumber.self, HouseholdPlan.self, HouseholdRole.self, SupplyItem.self])
+        let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: url))
+        let contact = try #require(ModelContext(container).fetch(FetchDescriptor<FamilyContact>()).first)
+        #expect(contact.birthDate == date)
+        #expect(contact.address == "Testveien 12, 0123 Teststed")
+        #expect(contact.notes == "Bevart merknad")
+    }
+
+    @Test func uncheckedInventoryMustNotTurnThePreparednessOverviewGreen() {
+        let recommendations = SupplyPrioritizer.recommendations(for: .extremeWeather, household: HouseholdProfile(countryCode: "NO", householdSize: 2)).home
+        let supplies = recommendations.map { SupplyItem(name: $0.localizedName(in: .norwegian), detail: "Bevar merknad", isPacked: false, storageLocation: SupplyLocation.home.rawValue, quantity: "2") }
+        func summary() -> SupplyCoverageSummary {
+            SupplyCoverageCalculator.summary(recommendations: recommendations, savedSupplies: supplies, language: .norwegian)
+        }
+        #expect(summary().recordedCount == 0)
+        #expect(summary().missingCount == recommendations.count)
+        supplies[0].isPacked = true
+        #expect(summary().recordedCount == 1)
+        #expect(summary().missingCount == recommendations.count - 1)
+        supplies[0].isPacked = false
+        #expect(summary().recordedCount == 0)
+        #expect(supplies.allSatisfy { $0.detail == "Bevar merknad" && $0.quantity == "2" })
+    }
+
+    @Test func externalAddressIsOptionalInOldBackupsAndPersistsInNewBackups() throws {
+        let oldJSON = Data(#"{"name":"Kontakt","role":"Venn","phoneNumber":"12345678","notes":"Behold","isHouseholdMember":false}"#.utf8)
+        var contact = try JSONDecoder().decode(FamilyContactSnapshot.self, from: oldJSON)
+        #expect(contact.address == nil)
+        contact.address = "Testveien 12\n0123 Teststed"
+        let payload = DisasterBackupPayload(exportDate: Date(timeIntervalSince1970: 1_800_000_000), familyContacts: [contact], importantNumbers: [], householdPlans: [], householdRoles: [], supplies: [])
+        let restored = try DisasterBackupPayload.decode(from: payload.encodedData())
+        #expect(restored == payload)
+        #expect(restored.familyContacts.first?.address == contact.address)
+    }
+
     @Test(.enabled(if: FileManager.default.fileExists(atPath: preservationBackupURL.path)))
     func exportedUserDataSurvivesOnDiskUpgrade() throws {
         // The private input is copied into the simulator locally; never include it in source control.
@@ -40,7 +134,7 @@ struct Disaster_ReadyTests {
         let schema = Schema([FamilyContact.self, ImportantNumber.self, HouseholdPlan.self, HouseholdRole.self, SupplyItem.self])
         let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: storeURL))
         let context = ModelContext(container)
-        let contacts = try context.fetch(FetchDescriptor<FamilyContact>()).map { FamilyContactSnapshot(name: $0.name, role: $0.role, phoneNumber: $0.phoneNumber, notes: $0.notes, isHouseholdMember: $0.isHouseholdMember, birthDate: $0.birthDate) }
+        let contacts = try context.fetch(FetchDescriptor<FamilyContact>()).map { FamilyContactSnapshot(name: $0.name, role: $0.role, phoneNumber: $0.phoneNumber, notes: $0.notes, isHouseholdMember: $0.isHouseholdMember, birthDate: $0.birthDate, address: $0.address) }
         let numbers = try context.fetch(FetchDescriptor<ImportantNumber>()).map { ImportantNumberSnapshot(label: $0.label, phoneNumber: $0.phoneNumber, notes: $0.notes) }
         let roles = try context.fetch(FetchDescriptor<HouseholdRole>()).map { HouseholdRoleSnapshot(title: $0.title, person: $0.person, task: $0.task, systemImage: $0.systemImage) }
         let supplies = try context.fetch(FetchDescriptor<SupplyItem>()).map { SupplyItemSnapshot(name: $0.name, detail: $0.detail, isPacked: $0.isPacked, storageLocation: $0.storageLocation, quantity: $0.quantity, reviewDate: $0.reviewDate) }
@@ -130,6 +224,7 @@ struct Disaster_ReadyTests {
             #expect(plan.lastReviewedAt == reviewDate)
             #expect(try context.fetch(FetchDescriptor<ImportantNumber>()).first?.notes == "Viktig merknad")
             #expect(try context.fetch(FetchDescriptor<HouseholdRole>()).first?.task == "Hjelp til transport")
+            member.address = "Testveien 12\n0123 Teststed"
             member.birthDate = Date(timeIntervalSince1970: 1_000_000_000)
             try context.save()
         }
@@ -138,6 +233,7 @@ struct Disaster_ReadyTests {
         let reopened = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: storeURL))
         let member = try #require(ModelContext(reopened).fetch(FetchDescriptor<FamilyContact>()).first { $0.id == contactID })
         #expect(member.birthDate == Date(timeIntervalSince1970: 1_000_000_000))
+        #expect(member.address == "Testveien 12\n0123 Teststed")
         #expect(member.notes == "Eksisterende merknad")
     }
 
@@ -2231,10 +2327,10 @@ struct Disaster_ReadyTests {
     }
 
     @Test func ownershipMatchingIsExactAndDoesNotUseFuzzyClaims() {
-        let exact = SupplyItem(name: "Battery lighting", detail: "", isPacked: false, storageLocation: "home")
-        #expect(SupplyOwnershipMatcher.appearsRecorded(recommendationName: "battery lighting", in: [exact]))
-        #expect(!SupplyOwnershipMatcher.appearsRecorded(recommendationName: "Batteries", in: [exact]))
-        #expect(!SupplyOwnershipMatcher.appearsRecorded(recommendationName: "Lighting", in: [exact]))
+        let exact = SupplyItem(name: "Battery lighting", detail: "", isPacked: true, storageLocation: "home")
+        #expect(SupplyOwnershipMatcher.isConfirmedAvailable(recommendationName: "battery lighting", in: [exact]))
+        #expect(!SupplyOwnershipMatcher.isConfirmedAvailable(recommendationName: "Batteries", in: [exact]))
+        #expect(!SupplyOwnershipMatcher.isConfirmedAvailable(recommendationName: "Lighting", in: [exact]))
     }
 
     @Test func norwayEmergencyConfigurationLoadsOfflineWithUniqueStableIDs() throws {
@@ -3048,4 +3144,41 @@ final class FamilyContact {
 private var preservationBackupURL: URL {
     FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("DataPreservationInput.json")
+}
+
+// Build 8 model, including birth date but predating the optional address.
+private enum PreAddressSchema {
+@Model
+final class FamilyContact {
+    var id: UUID
+    var name: String
+    var role: String
+    var phoneNumber: String
+    var notes: String
+    var isHouseholdMember: Bool = true
+    var birthDate: Date? = nil
+
+    init(
+        id: UUID = UUID(),
+        name: String,
+        role: String,
+        phoneNumber: String,
+        notes: String,
+        isHouseholdMember: Bool = true,
+        birthDate: Date? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.role = role
+        self.phoneNumber = phoneNumber
+        self.notes = notes
+        self.isHouseholdMember = isHouseholdMember
+        self.birthDate = birthDate
+    }
+
+    func age(on date: Date = Date(), calendar: Calendar = .current) -> Int? {
+        guard let birthDate, birthDate <= date else { return nil }
+        return calendar.dateComponents([.year], from: birthDate, to: date).year
+    }
+}
 }

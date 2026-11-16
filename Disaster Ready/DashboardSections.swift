@@ -1,3 +1,4 @@
+import SwiftData
 //
 //  DashboardSections.swift
 //  Disaster Ready
@@ -1969,6 +1970,8 @@ private struct DrillRow: View {
 }
 
 private struct FamilyContactEditor: View {
+    @Environment(\.modelContext) private var modelContext
+    @State private var contactSaveFailed = false
     @Bindable var contact: FamilyContact
     @State private var showsDeleteConfirmation = false
     let language: AppLanguage
@@ -2012,6 +2015,28 @@ private struct FamilyContactEditor: View {
                     }
                 }
             }
+            if !contact.isHouseholdMember {
+                TextField(
+                    L10n.pick(language: language, english: "Address (optional)", norwegian: "Adresse (valgfritt)", thai: "ที่อยู่ (ไม่บังคับ)"),
+                    text: Binding(
+                        get: { contact.address ?? "" },
+                        set: {
+                            contact.address = $0.isEmpty ? nil : $0
+                            saveContactChanges()
+                        }
+                    ), axis: .vertical
+                )
+                .textFieldStyle(.roundedBorder)
+                .textContentType(.fullStreetAddress)
+                .textInputAutocapitalization(.words)
+                .lineLimit(2...4)
+                .accessibilityIdentifier("externalContactAddress")
+                if contactSaveFailed {
+                    Button(L10n.pick(language: language, english: "Could not save the address. Try again.", norwegian: "Kunne ikke lagre adressen. Prøv igjen.", thai: "บันทึกที่อยู่ไม่ได้ ลองอีกครั้ง"), action: saveContactChanges)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+            }
             TextField(L10n.text("phone_number", language: language), text: $contact.phoneNumber)
                 .textFieldStyle(.roundedBorder)
                 .keyboardType(.phonePad)
@@ -2045,6 +2070,15 @@ private struct FamilyContactEditor: View {
             Button(cancelButtonTitle, role: .cancel) {}
         } message: {
             Text(deleteMessage)
+        }
+    }
+
+    private func saveContactChanges() {
+        do {
+            try modelContext.save()
+            contactSaveFailed = false
+        } catch {
+            contactSaveFailed = true
         }
     }
 

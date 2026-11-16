@@ -1209,7 +1209,8 @@ struct DisasterDashboardView: View {
                         phoneNumber: $0.phoneNumber,
                         notes: $0.notes,
                         isHouseholdMember: $0.isHouseholdMember,
-                        birthDate: $0.birthDate
+                        birthDate: $0.birthDate,
+                        address: $0.address
                     )
                 },
                 importantNumbers: importantNumbers.map {
@@ -1453,7 +1454,8 @@ struct DisasterDashboardView: View {
                         phoneNumber: $0.phoneNumber,
                         notes: $0.notes,
                         isHouseholdMember: $0.isHouseholdMember ?? true,
-                        birthDate: $0.birthDate
+                        birthDate: $0.birthDate,
+                        address: $0.address
                     )
                 }
                 .forEach(modelContext.insert)

@@ -100,6 +100,7 @@ struct FamilyContactSnapshot: Codable, Equatable {
     var notes: String
     var isHouseholdMember: Bool? = nil
     var birthDate: Date? = nil
+    var address: String? = nil
 }
 
 struct ImportantNumberSnapshot: Codable, Equatable {

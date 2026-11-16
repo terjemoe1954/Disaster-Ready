@@ -15,7 +15,25 @@ struct PersonalEmergencyPlanOverviewSection: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
-            PersonalPlanValuesSection(plan: plan, household: household, language: language)
+            ForEach(HouseholdPlanSuggestion.steps(plan: plan, household: household, language: language)) { step in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(step.title).font(.headline)
+                    Text(step.detail).font(.subheadline)
+                }
+            }
+            DisclosureGroup(L10n.pick(language: language, english: "Important things and our details", norwegian: "Viktige ting og våre detaljer", thai: "สิ่งสำคัญและรายละเอียดของเรา")) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(L10n.pick(language: language, english: "Short preparation list for leaving home", norwegian: "Kort huskeliste før vi drar", thai: "รายการเตรียมพร้อมสั้น ๆ ก่อนออกจากบ้าน"))
+                        .font(.headline)
+                    Text(L10n.pick(language: language,
+                        english: "• Necessary medicines and personal aids\n• Identification and important phone numbers\n• Phone and charging\n• Warm clothes, a little water and ready-to-eat food",
+                        norwegian: "• Nødvendige medisiner og personlige hjelpemidler\n• ID og viktige telefonnumre\n• Telefon og lading\n• Varme klær, litt vann og mat som kan spises uten tilberedning",
+                        thai: "• ยาจำเป็นและอุปกรณ์ช่วยส่วนบุคคล\n• เอกสารประจำตัวและหมายเลขสำคัญ\n• โทรศัพท์และอุปกรณ์ชาร์จ\n• เสื้อผ้าอุ่น น้ำเล็กน้อย และอาหารพร้อมรับประทาน"))
+                    Text(L10n.pick(language: language, english: "Prepare in advance. In immediate danger, never delay leaving to collect supplies. Take only what the household can carry safely.", norwegian: "Forbered på forhånd. Ved akutt fare skal dere aldri utsette å komme dere unna for å samle utstyr. Ta bare med det husstanden kan bære trygt.", thai: "เตรียมไว้ล่วงหน้า เมื่อมีอันตรายเร่งด่วน อย่าชะลอการออกไปเพื่อเก็บอุปกรณ์ นำเฉพาะสิ่งที่ครัวเรือนถือได้อย่างปลอดภัย"))
+                        .font(.footnote).foregroundStyle(.secondary)
+                    PersonalPlanValuesSection(plan: plan, household: household, language: language)
+                }.padding(.top, 8)
+            }
             PersonalPlanSourceSection(language: language)
         }
         .padding(20)
@@ -24,11 +42,11 @@ struct PersonalEmergencyPlanOverviewSection: View {
     }
 
     private var title: String {
-        L10n.pick(language: language, english: "Your emergency plan", norwegian: "Din nødplan", thai: "แผนฉุกเฉินของคุณ")
+        L10n.pick(language: language, english: "Suggested plan for our household", norwegian: "Forslag til vår plan", thai: "ข้อเสนอแผนสำหรับครัวเรือนของเรา")
     }
 
     private var detail: String {
-        L10n.pick(language: language, english: "Available on this device without internet. Your entries are shown separately from bundled public guidance.", norwegian: "Tilgjengelig på denne enheten uten internett. Dine opplysninger vises separat fra lagret offentlig veiledning.", thai: "ใช้งานได้บนอุปกรณ์นี้โดยไม่ใช้อินเทอร์เน็ต ข้อมูลของคุณแยกจากคำแนะนำสาธารณะที่บันทึกไว้")
+        L10n.pick(language: language, english: "A draft using your own entries, available offline. Review it together. Adjust meeting places and destinations further down this plan; your existing entries stay as they are.", norwegian: "Et utkast med deres egne opplysninger, tilgjengelig uten nett. Gå gjennom det sammen. Juster møteplasser og oppholdssteder lenger ned i planen; opplysningene dere har lagt inn beholdes.", thai: "ร่างแผนจากข้อมูลของคุณ ใช้งานได้โดยไม่ใช้อินเทอร์เน็ต โปรดทบทวนร่วมกันและปรับจุดนัดพบกับที่พักด้านล่าง ข้อมูลเดิมยังคงอยู่")
     }
 }
 

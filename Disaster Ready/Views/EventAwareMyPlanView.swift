@@ -439,11 +439,11 @@ private struct MyPlanSmartSuppliesStep: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 8)
-                    if SupplyOwnershipMatcher.appearsRecorded(
+                    if SupplyOwnershipMatcher.isConfirmedAvailable(
                         recommendationName: item.localizedName(in: language),
                         in: savedSupplies
                     ) {
-                        Text(L10n.text("smart_supply.appears_recorded", language: language))
+                        Text(L10n.pick(language: language, english: "Confirmed available", norwegian: "Bekreftet tilgjengelig", thai: "ยืนยันว่ามีแล้ว"))
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.green)
                     }

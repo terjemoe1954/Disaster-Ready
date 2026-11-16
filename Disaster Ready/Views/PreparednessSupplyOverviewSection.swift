@@ -242,7 +242,12 @@ private struct ShoppingSelectionRow: View {
         .accessibilityIdentifier("shoppingSelection.\(item.id)")
     }
 
-    private var missingDetail: String { L10n.pick(language: language, english: "Missing \(item.missingCount) checklist item", norwegian: "Mangler \(item.missingCount) sjekklistepunkt", thai: "ขาด \(item.missingCount) รายการ") }
+    private var missingDetail: String {
+        if item.isEssential {
+            return L10n.pick(language: language, english: "Not yet marked ready in your inventory", norwegian: "Ikke huket av som klart i utstyrslisten ennå", thai: "ยังไม่ได้ทำเครื่องหมายว่าพร้อมในรายการอุปกรณ์")
+        }
+        return L10n.pick(language: language, english: "Optional addition when useful for your household", norwegian: "Et tillegg når det passer for husstanden", thai: "อุปกรณ์เสริมเมื่อเหมาะกับครัวเรือน")
+    }
 
     private var selectionActionTitle: String {
         if isSelected {
@@ -311,7 +316,7 @@ private struct ShoppingListActions: View {
         isExportingPDF = true
     }
     private var title: String { L10n.pick(language: language, english: "My shopping list", norwegian: "Min handleliste", thai: "รายการซื้อของฉัน") }
-    private var detail: String { L10n.pick(language: language, english: "Only missing items you select are included. Your selections are saved on this device.", norwegian: "Bare mangler du velger tas med. Valgene lagres på denne enheten.", thai: "รวมเฉพาะรายการที่ขาดและคุณเลือก ตัวเลือกจะบันทึกในอุปกรณ์นี้") }
+    private var detail: String { L10n.pick(language: language, english: "Only the items you choose are included. Your selections are saved on this device.", norwegian: "Bare punktene du velger tas med. Valgene lagres på denne enheten.", thai: "รวมเฉพาะรายการที่คุณเลือก ตัวเลือกจะบันทึกในอุปกรณ์นี้") }
     private var shareTitle: String { L10n.pick(language: language, english: "Share", norwegian: "Del", thai: "แชร์") }
     private var pdfTitle: String { L10n.pick(language: language, english: "Save PDF", norwegian: "Lagre PDF", thai: "บันทึก PDF") }
     private var printTitle: String { L10n.pick(language: language, english: "Print", norwegian: "Skriv ut", thai: "พิมพ์") }
@@ -332,6 +337,7 @@ private enum ShoppingListPrinter {
 }
 
 private struct SupplyPrioritySection: View {
+    @State private var showsOptionalItems = false
     let items: [SupplyCoverageItem]
     let essential: Bool
     @Binding var selectedIDs: Set<String>
@@ -347,36 +353,55 @@ private struct SupplyPrioritySection: View {
     var body: some View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                Label(title, systemImage: essential ? "exclamationmark.shield.fill" : "plus.circle.fill")
-                    .font(.headline)
-                    .foregroundStyle(tint)
-                Text(L10n.pick(language: language,
-                    english: "Recorded \(items.filter(\.isRecorded).count) of \(items.count) checklist items",
-                    norwegian: "Registrert \(items.filter(\.isRecorded).count) av \(items.count) sjekklistepunkter",
-                    thai: "บันทึกแล้ว \(items.filter(\.isRecorded).count) จาก \(items.count) รายการ"))
-                    .font(.subheadline)
-                ProgressView(value: Double(items.filter(\.isRecorded).count), total: Double(items.count))
-                    .tint(tint)
-                Text(L10n.pick(language: language,
-                    english: "Priorities adapt to your household and selected event. Check quantities and expiry dates in your inventory.",
-                    norwegian: "Prioriteringen tilpasses husstanden og valgt hendelse. Kontroller mengder og holdbarhet i utstyrslisten.",
-                    thai: "ลำดับความสำคัญปรับตามครัวเรือนและเหตุการณ์ ตรวจสอบปริมาณและวันหมดอายุในรายการอุปกรณ์"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                ForEach(items) { item in
-                    if item.isRecorded {
-                        Label(item.recommendation.localizedName(in: language), systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
-                    } else {
-                        ShoppingSelectionRow(item: item, isSelected: Binding(
-                            get: { selectedIDs.contains(item.id) },
-                            set: { if $0 { selectedIDs.insert(item.id) } else { selectedIDs.remove(item.id) } }
-                        ), language: language)
+                if essential {
+                    Label(title, systemImage: "exclamationmark.shield.fill")
+                        .font(.headline).foregroundStyle(tint)
+                    Text(L10n.pick(language: language,
+                        english: "Confirmed available: \(availableCount) of \(items.count) checklist items",
+                        norwegian: "Bekreftet tilgjengelig: \(availableCount) av \(items.count) sjekklistepunkter",
+                        thai: "ยืนยันว่ามีแล้ว: \(availableCount) จาก \(items.count) รายการ"))
+                        .font(.subheadline)
+                    ProgressView(value: Double(availableCount), total: Double(items.count)).tint(tint)
+                    Text(L10n.pick(language: language,
+                        english: "Only supplies you mark ready count as available. Start with one useful step. Priorities adapt to your household and selected event; check quantities and expiry dates.",
+                        norwegian: "Bare utstyr du huker av som klart, teller som tilgjengelig. Ta ett nyttig steg om gangen. Prioriteringen tilpasses husstanden og valgt hendelse; kontroller mengder og holdbarhet.",
+                        thai: "นับเฉพาะอุปกรณ์ที่คุณทำเครื่องหมายว่าพร้อม เริ่มทีละขั้นที่เป็นประโยชน์ ลำดับความสำคัญปรับตามครัวเรือนและเหตุการณ์ ตรวจสอบปริมาณและวันหมดอายุ"))
+                        .font(.caption).foregroundStyle(.secondary)
+                    checklist
+                } else {
+                    DisclosureGroup(isExpanded: $showsOptionalItems) {
+                        checklist.padding(.top, 8)
+                    } label: {
+                        Label(title, systemImage: "plus.circle.fill").font(.headline)
                     }
+                    .tint(.blue)
+                    .accessibilityIdentifier("optionalPreparednessSupplies")
+                    Text(L10n.pick(language: language,
+                        english: "Build further when you have room, budget and energy. Prioritize the basics first.",
+                        norwegian: "Bygg videre når du har plass, råd og overskudd. Prioriter det viktigste først.",
+                        thai: "ค่อย ๆ เพิ่มเมื่อมีพื้นที่ งบประมาณ และกำลัง ให้ความสำคัญกับสิ่งจำเป็นก่อน"))
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
             .padding(14)
             .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+        }
+    }
+
+    private var availableCount: Int { items.filter(\.isRecorded).count }
+    private var checklist: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(items) { item in
+                if item.isRecorded {
+                    Label(item.recommendation.localizedName(in: language), systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                } else {
+                    ShoppingSelectionRow(item: item, isSelected: Binding(
+                        get: { selectedIDs.contains(item.id) },
+                        set: { if $0 { selectedIDs.insert(item.id) } else { selectedIDs.remove(item.id) } }
+                    ), language: language)
+                }
+            }
         }
     }
 }

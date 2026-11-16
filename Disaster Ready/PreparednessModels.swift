@@ -265,6 +265,7 @@ final class FamilyContact {
     var notes: String
     var isHouseholdMember: Bool = true
     var birthDate: Date? = nil
+    var address: String? = nil
 
     init(
         id: UUID = UUID(),
@@ -273,7 +274,8 @@ final class FamilyContact {
         phoneNumber: String,
         notes: String,
         isHouseholdMember: Bool = true,
-        birthDate: Date? = nil
+        birthDate: Date? = nil,
+        address: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -282,6 +284,7 @@ final class FamilyContact {
         self.notes = notes
         self.isHouseholdMember = isHouseholdMember
         self.birthDate = birthDate
+        self.address = address
     }
 
     func age(on date: Date = Date(), calendar: Calendar = .current) -> Int? {

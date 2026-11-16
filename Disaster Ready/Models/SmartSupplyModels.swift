@@ -38,7 +38,7 @@ struct SmartSupplyPlan: Equatable, Sendable {
 }
 
 enum SupplyOwnershipMatcher {
-    static func appearsRecorded(
+    static func isConfirmedAvailable(
         recommendationName: String,
         in savedSupplies: [SupplyItem]
     ) -> Bool {
@@ -46,7 +46,7 @@ enum SupplyOwnershipMatcher {
         guard !expected.isEmpty else { return false }
 
         return savedSupplies.contains { supply in
-            normalized(supply.name) == expected
+            supply.isPacked && normalized(supply.name) == expected
         }
     }
 

@@ -56,7 +56,7 @@ enum SupplyCoverageCalculator {
         var seenIDs = Set<String>()
         let items = recommendations.compactMap { recommendation -> SupplyCoverageItem? in
             guard seenIDs.insert(recommendation.id).inserted else { return nil }
-            let isRecorded = SupplyOwnershipMatcher.appearsRecorded(
+            let isRecorded = SupplyOwnershipMatcher.isConfirmedAvailable(
                 recommendationName: recommendation.localizedName(in: language),
                 in: savedSupplies
             )

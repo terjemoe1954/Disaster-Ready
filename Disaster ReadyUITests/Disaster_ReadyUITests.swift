@@ -10,6 +10,57 @@ import XCTest
 final class Disaster_ReadyUITests: XCTestCase {
 
     @MainActor
+    func testOptionalEquipmentIsQuietAndPlanSuggestionIsAvailable() throws {
+        let app = launchEnglishApp()
+        tabItem(named: "Supplies", in: app).tap()
+        let optional = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "SHOULD HAVE · Build gradually")).firstMatch
+        scrollToHittable(optional, in: app)
+        XCTAssertFalse(app.buttons["Hygiene supplies"].exists)
+        optional.tap()
+        XCTAssertTrue(app.buttons["Hygiene supplies"].exists)
+        tabItem(named: "Plan", in: app).tap()
+        let draft = app.staticTexts["Suggested plan for our household"]
+        scrollToHittable(draft, in: app)
+        XCTAssertTrue(draft.exists)
+        XCTAssertTrue(app.staticTexts["Look after each other"].exists)
+        let details = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Important things and our details")).firstMatch
+        scrollToHittable(details, in: app)
+        details.tap()
+        XCTAssertTrue(app.staticTexts["Short preparation list for leaving home"].exists)
+    }
+
+    @MainActor
+    func testExternalContactAddressSurvivesRelaunch() throws {
+        let app = launchEnglishApp()
+        func openOutsideContacts() {
+            tabItem(named: "Contacts", in: app).tap()
+            let household = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Household members")).firstMatch
+            scrollToHittable(household, in: app)
+            household.tap()
+            let outside = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Contacts outside the household")).firstMatch
+            scrollToHittable(outside, in: app)
+            outside.tap()
+        }
+        openOutsideContacts()
+        let add = app.buttons["Add contact"]
+        scrollToHittable(add, in: app)
+        add.tap()
+        let address = "Testveien 12, 0123 Teststed " + UUID().uuidString.prefix(8)
+        let field = app.descendants(matching: .any).matching(identifier: "externalContactAddress").firstMatch
+        scrollToHittable(field, in: app)
+        app.swipeDown()
+        field.tap()
+        field.typeText(address)
+        XCTAssertEqual(field.value as? String, address)
+        app.terminate()
+        app.launch()
+        openOutsideContacts()
+        let restored = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND value == %@", "externalContactAddress", address)).firstMatch
+        scrollToHittable(restored, in: app)
+        XCTAssertEqual(restored.value as? String, address)
+    }
+
+    @MainActor
     func testBirthDatePersistsAndNewPreparednessSectionsAreAvailable() throws {
         let app = launchEnglishApp()
         tabItem(named: "Contacts", in: app).tap()
@@ -43,7 +94,7 @@ final class Disaster_ReadyUITests: XCTestCase {
         let mustHave = app.staticTexts["MUST HAVE · Prioritize first"]
         scrollToHittable(mustHave, in: app)
         XCTAssertTrue(mustHave.exists)
-        let shouldHave = app.staticTexts["SHOULD HAVE · Build gradually"]
+        let shouldHave = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "SHOULD HAVE · Build gradually")).firstMatch
         scrollToHittable(shouldHave, in: app)
         XCTAssertTrue(shouldHave.exists)
         tabItem(named: "Contacts", in: app).tap()
