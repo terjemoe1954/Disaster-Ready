@@ -85,6 +85,7 @@ struct SettingsSheet: View {
                 }
 
                 Section(backupTitle) {
+                    Text(ReportText.pick(language, "Complete backup includes contacts, person photos, birth dates, addresses, all scenario plans and family codes, equipment checkboxes, shopping-list choices, settings and every document copy. The JSON file is unencrypted: keep it private and share it only with the intended household. Save it in iCloud Drive and import the same file on the other devices; changes require a new export/import.", "Komplett sikkerhetskopi tar med kontakter, personbilder, fødselsdatoer, adresser, alle scenarioplaner og familiekoder, utstyrsavhukinger, handlelistevalg, innstillinger og alle dokumentkopier. JSON-filen er ukryptert: oppbevar den privat og del bare med dem i husstanden som skal ha opplysningene. Lagre i iCloud Drive og importer samme fil på de andre enhetene; endringer krever ny eksport/import.", "ข้อมูลสำรองฉบับสมบูรณ์รวมผู้ติดต่อ รูปบุคคล วันเกิด ที่อยู่ แผนทุกสถานการณ์ รหัสครอบครัว เครื่องหมายอุปกรณ์ รายการซื้อ ตัวเลือก และสำเนาเอกสารทั้งหมด ไฟล์ JSON ไม่เข้ารหัส เก็บเป็นส่วนตัวและแชร์เฉพาะครัวเรือนที่ตั้งใจ บันทึกใน iCloud Drive แล้วนำเข้าไฟล์เดียวกันในเครื่องอื่น เมื่อมีการเปลี่ยนแปลงให้ส่งออกและนำเข้าใหม่")).font(.footnote).foregroundStyle(.secondary)
                     Button(exportBackupTitle) {
                         dismiss()
                         exportBackup()
@@ -296,9 +297,9 @@ struct SettingsSheet: View {
     private var backupBody: String {
         L10n.pick(
             language: language,
-            english: "Export contacts, plans, roles, supplies, household profile, payment preparedness, and exercise history to a JSON file, or restore them later without internet. Active incident status is not included. The file is not encrypted, so store and share it securely.",
-            norwegian: "Eksporter kontakter, planer, roller, utstyr, husstandsprofil, betalingsberedskap og øvelseshistorikk til en JSON-fil, eller gjenopprett dem senere uten internett. Aktiv hendelsesstatus tas ikke med. Filen er ikke kryptert og må oppbevares og deles sikkert.",
-            thai: "ส่งออกรายชื่อติดต่อ แผน บทบาท อุปกรณ์ โปรไฟล์ครัวเรือน ความพร้อมด้านการชำระเงิน และประวัติการฝึกเป็นไฟล์ JSON หรือกู้คืนภายหลังโดยไม่ใช้อินเทอร์เน็ต โดยไม่รวมสถานะเหตุการณ์ที่กำลังดำเนินอยู่ ไฟล์นี้ไม่ได้เข้ารหัส โปรดจัดเก็บและแชร์อย่างปลอดภัย"
+            english: "Export contacts, plans, roles, supplies, household profile, payment preparedness, and exercise history to a JSON file, or restore them later without internet. Saved incident status includes its original date and time; confirm it again during an actual incident. The file is not encrypted, so store and share it securely.",
+            norwegian: "Eksporter kontakter, planer, roller, utstyr, husstandsprofil, betalingsberedskap og øvelseshistorikk til en JSON-fil, eller gjenopprett dem senere uten internett. Lagret hendelsesstatus følger med med opprinnelig dato og tid; bekreft status på nytt ved en faktisk hendelse. Filen er ikke kryptert og må oppbevares og deles sikkert.",
+            thai: "ส่งออกรายชื่อติดต่อ แผน บทบาท อุปกรณ์ โปรไฟล์ครัวเรือน ความพร้อมด้านการชำระเงิน และประวัติการฝึกเป็นไฟล์ JSON หรือกู้คืนภายหลังโดยไม่ใช้อินเทอร์เน็ต รวมสถานะที่บันทึกพร้อมวันเวลาเดิม โปรดยืนยันสถานะอีกครั้งเมื่อเกิดเหตุจริง ไฟล์นี้ไม่ได้เข้ารหัส โปรดจัดเก็บและแชร์อย่างปลอดภัย"
         )
     }
 
@@ -337,10 +338,12 @@ private struct PrivacyDetailsView: View {
             Section(localStorageTitle) {
                 privacyRow(icon: "internaldrive.fill", text: localStorageBody)
                 privacyRow(icon: "square.and.arrow.up", text: backupBody)
+                privacyRow(icon: "lock.doc", text: ReportText.pick(language, "Document copies are encrypted locally with a device-bound key. A complete backup includes their portable contents and the saved family data. Exported PDFs, printouts and JSON backups are not encrypted.", "Dokumentkopier lagres kryptert lokalt med en enhetsbundet nøkkel. En komplett sikkerhetskopi inkluderer kopienes flyttbare innhold og lagrede familieopplysninger. Eksporterte PDF-er, utskrifter og JSON-sikkerhetskopier er ikke kryptert.", "สำเนาเอกสารเข้ารหัสในเครื่องด้วยคีย์เฉพาะอุปกรณ์ ข้อมูลสำรองฉบับสมบูรณ์รวมสำเนาและข้อมูลครอบครัวที่บันทึกไว้ PDF เอกสารพิมพ์ และข้อมูลสำรอง JSON ที่ส่งออกไม่ได้เข้ารหัส"))
             }
 
             Section(optionalAccessTitle) {
                 privacyRow(icon: "bell.fill", text: notificationsBody)
+                privacyRow(icon: "camera", text: ReportText.pick(language, "Camera access is requested only when you scan or take a photo. The photo picker shares only the images you select. Directions open Apple Maps with the address you recorded.", "Kameratilgang bes om bare når du skanner eller tar bilde. Bildevelgeren deler bare bildene du velger. Veibeskrivelse åpner Apple Kart med adressen du har registrert.", "ขอสิทธิ์กล้องเมื่อสแกนหรือถ่ายภาพเท่านั้น ตัวเลือกรูปภาพแชร์เฉพาะภาพที่เลือก เส้นทางเปิด Apple Maps ด้วยที่อยู่ที่คุณบันทึกไว้"))
                 privacyRow(icon: "safari.fill", text: externalLinksBody)
             }
         }
@@ -386,9 +389,9 @@ private struct PrivacyDetailsView: View {
     private var backupBody: String {
         L10n.pick(
             language: language,
-            english: "A JSON backup with supported local data, including exercise history, is created and shared only when you choose Export backup. Active incident status is excluded. The exported file is not encrypted; anyone with access to it may read its contents.",
-            norwegian: "En JSON-sikkerhetskopi med støttede lokale data, inkludert øvelseshistorikk, opprettes og deles bare når du velger Eksporter sikkerhetskopi. Aktiv hendelsesstatus tas ikke med. Den eksporterte filen er ikke kryptert, og alle med tilgang kan lese innholdet.",
-            thai: "ระบบจะสร้างและแชร์ข้อมูลสำรอง JSON ที่มีข้อมูลในเครื่องที่รองรับ รวมถึงประวัติการฝึก เมื่อคุณเลือกส่งออกข้อมูลสำรองเท่านั้น โดยไม่รวมสถานะเหตุการณ์ที่กำลังดำเนินอยู่ ไฟล์ที่ส่งออกไม่ได้เข้ารหัส ผู้ที่เข้าถึงไฟล์ได้อาจอ่านเนื้อหาได้"
+            english: "A JSON backup with supported local data, including exercise history, is created and shared only when you choose Export backup. Saved incident status retains its original date and time. The exported file is not encrypted; anyone with access to it may read its contents.",
+            norwegian: "En JSON-sikkerhetskopi med støttede lokale data, inkludert øvelseshistorikk, opprettes og deles bare når du velger Eksporter sikkerhetskopi. Lagret hendelsesstatus følger med med opprinnelig dato og tid; bekreft status på nytt ved en faktisk hendelse. Den eksporterte filen er ikke kryptert, og alle med tilgang kan lese innholdet.",
+            thai: "ระบบจะสร้างและแชร์ข้อมูลสำรอง JSON ที่มีข้อมูลในเครื่องที่รองรับ รวมถึงประวัติการฝึก เมื่อคุณเลือกส่งออกข้อมูลสำรองเท่านั้น รวมสถานะที่บันทึกพร้อมวันเวลาเดิม โปรดยืนยันสถานะอีกครั้งเมื่อเกิดเหตุจริง ไฟล์ที่ส่งออกไม่ได้เข้ารหัส ผู้ที่เข้าถึงไฟล์ได้อาจอ่านเนื้อหาได้"
         )
     }
 
@@ -680,11 +683,11 @@ struct UserManualView: View {
     private var backupBody: String {
         switch language {
         case .english:
-            return "Use Settings to export a JSON backup of your household profile, contacts, plans, roles, supplies, payment preparedness, and exercise history. Import it on the same or another device without internet. Active incident status is not included. The file is not encrypted, so store and share it securely."
+            return "Use Settings to export a JSON backup of your household profile, contacts, plans, roles, supplies, payment preparedness, and exercise history. Import it on the same or another device without internet. Saved incident status includes its original date and time; confirm it again during an actual incident. The file is not encrypted, so store and share it securely."
         case .norwegian:
-            return "Bruk Innstillinger for å eksportere en JSON-sikkerhetskopi av husstandsprofil, kontakter, planer, roller, utstyr, betalingsberedskap og øvelseshistorikk. Importer den på samme eller en annen enhet uten internett. Aktiv hendelsesstatus tas ikke med. Filen er ikke kryptert og må oppbevares og deles sikkert."
+            return "Bruk Innstillinger for å eksportere en JSON-sikkerhetskopi av husstandsprofil, kontakter, planer, roller, utstyr, betalingsberedskap og øvelseshistorikk. Importer den på samme eller en annen enhet uten internett. Lagret hendelsesstatus følger med med opprinnelig dato og tid; bekreft status på nytt ved en faktisk hendelse. Filen er ikke kryptert og må oppbevares og deles sikkert."
         case .thai:
-            return "ใช้หน้าการตั้งค่าเพื่อส่งออกข้อมูลสำรอง JSON ของโปรไฟล์ครัวเรือน รายชื่อติดต่อ แผน บทบาท อุปกรณ์ ความพร้อมด้านการชำระเงิน และประวัติการฝึก จากนั้นนำเข้าในอุปกรณ์เดิมหรือเครื่องอื่นได้โดยไม่ใช้อินเทอร์เน็ต โดยไม่รวมสถานะเหตุการณ์ที่กำลังดำเนินอยู่ ไฟล์นี้ไม่ได้เข้ารหัส โปรดจัดเก็บและแชร์อย่างปลอดภัย"
+            return "ใช้หน้าการตั้งค่าเพื่อส่งออกข้อมูลสำรอง JSON ของโปรไฟล์ครัวเรือน รายชื่อติดต่อ แผน บทบาท อุปกรณ์ ความพร้อมด้านการชำระเงิน และประวัติการฝึก จากนั้นนำเข้าในอุปกรณ์เดิมหรือเครื่องอื่นได้โดยไม่ใช้อินเทอร์เน็ต รวมสถานะที่บันทึกพร้อมวันเวลาเดิม โปรดยืนยันสถานะอีกครั้งเมื่อเกิดเหตุจริง ไฟล์นี้ไม่ได้เข้ารหัส โปรดจัดเก็บและแชร์อย่างปลอดภัย"
         }
     }
 }

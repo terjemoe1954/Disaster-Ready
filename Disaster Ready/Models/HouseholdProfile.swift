@@ -18,6 +18,7 @@ struct HouseholdProfile: Codable, Equatable {
     var preparednessBuddy: String?
     var municipalInformationPoint: String?
     var offlineDirections: String?
+    var publicAssistancePoint: PublicAssistancePoint?
     var individualNeedsNote: String?
 
     init(
@@ -38,6 +39,7 @@ struct HouseholdProfile: Codable, Equatable {
         preparednessBuddy: String? = nil,
         municipalInformationPoint: String? = nil,
         offlineDirections: String? = nil,
+        publicAssistancePoint: PublicAssistancePoint? = nil,
         individualNeedsNote: String? = nil
     ) {
         self.countryCode = countryCode.uppercased()
@@ -57,6 +59,7 @@ struct HouseholdProfile: Codable, Equatable {
         self.preparednessBuddy = preparednessBuddy
         self.municipalInformationPoint = municipalInformationPoint
         self.offlineDirections = offlineDirections
+        self.publicAssistancePoint = publicAssistancePoint
         self.individualNeedsNote = individualNeedsNote
     }
 
@@ -79,6 +82,7 @@ struct HouseholdProfile: Codable, Equatable {
         preparednessBuddy = try container.decodeIfPresent(String.self, forKey: .preparednessBuddy)
         municipalInformationPoint = try container.decodeIfPresent(String.self, forKey: .municipalInformationPoint)
         offlineDirections = try container.decodeIfPresent(String.self, forKey: .offlineDirections)
+        publicAssistancePoint = try container.decodeIfPresent(PublicAssistancePoint.self, forKey: .publicAssistancePoint)
         individualNeedsNote = try container.decodeIfPresent(String.self, forKey: .individualNeedsNote)
     }
 

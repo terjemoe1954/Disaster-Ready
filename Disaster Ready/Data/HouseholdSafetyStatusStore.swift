@@ -18,21 +18,26 @@ struct HouseholdSafetySnapshot: Codable, Equatable {
 
 enum HouseholdSafetyStatusStore {
     private static let storageKey = "householdSafetySnapshot"
+    private static let importedKey = "householdSafetySnapshotImported"
 
-    static func load() -> HouseholdSafetySnapshot {
-        guard let data = UserDefaults.standard.data(forKey: storageKey),
+    static func wasImported(defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: importedKey) }
+
+    static func load(defaults: UserDefaults = .standard) -> HouseholdSafetySnapshot {
+        guard let data = defaults.data(forKey: storageKey),
               let snapshot = try? JSONDecoder().decode(HouseholdSafetySnapshot.self, from: data) else {
             return .empty
         }
         return snapshot
     }
 
-    static func save(_ snapshot: HouseholdSafetySnapshot) {
+    static func save(_ snapshot: HouseholdSafetySnapshot, defaults: UserDefaults = .standard, fromBackup: Bool = false) {
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
-        UserDefaults.standard.set(data, forKey: storageKey)
+        defaults.set(data, forKey: storageKey)
+        defaults.set(fromBackup, forKey: importedKey)
     }
 
-    static func clear() {
-        UserDefaults.standard.removeObject(forKey: storageKey)
+    static func clear(defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: storageKey)
+        defaults.removeObject(forKey: importedKey)
     }
 }

@@ -122,7 +122,11 @@ struct SuppliesDashboardSections: View {
 }
 
 struct PreparednessSupplyOverviewSection: View {
-    @State private var selectedShoppingItemIDs = ShoppingListSelectionStore.load()
+    @AppStorage(ShoppingListSelectionStore.observableStorageKey) private var shoppingSelectionJSON = ""
+
+    private var selectedShoppingItemIDs: Set<String> {
+        ShoppingListSelectionStore.decode(shoppingSelectionJSON) ?? ShoppingListSelectionStore.load()
+    }
 
     let recommendations: [SupplyRecommendation]
     let savedSupplies: [SupplyItem]
@@ -139,7 +143,13 @@ struct PreparednessSupplyOverviewSection: View {
                 SupplyPrioritySection(
                     items: summary.items.filter { $0.isEssential == essential },
                     essential: essential,
-                    selectedIDs: $selectedShoppingItemIDs,
+                    selectedIDs: Binding(
+                        get: { selectedShoppingItemIDs },
+                        set: { selection in
+                            ShoppingListSelectionStore.save(selection)
+                            shoppingSelectionJSON = ShoppingListSelectionStore.encode(selection)
+                        }
+                    ),
                     language: language
                 )
             }
@@ -151,9 +161,6 @@ struct PreparednessSupplyOverviewSection: View {
         .padding(20)
         .background(DashboardCardBackground())
         .accessibilityIdentifier("preparednessSupplyOverview")
-        .onChange(of: selectedShoppingItemIDs) { _, selection in
-            ShoppingListSelectionStore.save(selection)
-        }
     }
 
     private var summary: SupplyCoverageSummary {
@@ -316,7 +323,7 @@ private struct ShoppingListActions: View {
         isExportingPDF = true
     }
     private var title: String { L10n.pick(language: language, english: "My shopping list", norwegian: "Min handleliste", thai: "รายการซื้อของฉัน") }
-    private var detail: String { L10n.pick(language: language, english: "Only the items you choose are included. Your selections are saved on this device.", norwegian: "Bare punktene du velger tas med. Valgene lagres på denne enheten.", thai: "รวมเฉพาะรายการที่คุณเลือก ตัวเลือกจะบันทึกในอุปกรณ์นี้") }
+    private var detail: String { L10n.pick(language: language, english: "Only the items you choose are included. Your selections are saved on this device and included in a complete backup.", norwegian: "Bare punktene du velger tas med. Valgene lagres på denne enheten og følger med i en komplett sikkerhetskopi.", thai: "รวมเฉพาะรายการที่คุณเลือก ตัวเลือกจะบันทึกในอุปกรณ์นี้และรวมในข้อมูลสำรองฉบับสมบูรณ์") }
     private var shareTitle: String { L10n.pick(language: language, english: "Share", norwegian: "Del", thai: "แชร์") }
     private var pdfTitle: String { L10n.pick(language: language, english: "Save PDF", norwegian: "Lagre PDF", thai: "บันทึก PDF") }
     private var printTitle: String { L10n.pick(language: language, english: "Print", norwegian: "Skriv ut", thai: "พิมพ์") }

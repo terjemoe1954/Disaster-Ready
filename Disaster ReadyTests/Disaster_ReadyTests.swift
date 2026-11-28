@@ -2513,7 +2513,7 @@ struct Disaster_ReadyTests {
 
     @Test func homeCoreNavigationIsOfflineAndIndependentOfMET() {
         #expect(!HomeNavigationPolicy.coreNavigationRequiresWeatherData)
-        #expect(HomeNavigationPolicy.retainedTabs == [.overview, .plan, .supplies, .contacts])
+        #expect(HomeNavigationPolicy.retainedTabs == [.overview, .plan, .supplies, .contacts, .reports])
     }
 
     @Test func noWarningPresentationDoesNotClaimSafety() {

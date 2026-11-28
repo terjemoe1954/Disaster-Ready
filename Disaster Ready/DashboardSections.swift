@@ -12,6 +12,7 @@ enum DashboardTab: Hashable {
     case plan
     case supplies
     case contacts
+    case reports
 }
 
 private enum DashboardPalette {
@@ -1539,30 +1540,30 @@ struct HomePreparednessGuideSection: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
-            Stepper(value: $householdMemberCount, in: 1...12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(householdTitle)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    Text(householdSizeText)
-                        .font(.headline)
-                }
-            }
-            .padding(14)
-            .background(InsetCardBackground())
-
-            HStack(spacing: 10) {
-                Image(systemName: "drop.fill")
-                    .foregroundStyle(.blue)
-                Text(waterAmount)
-                    .font(.subheadline.weight(.semibold))
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.blue.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-
             DisclosureGroup(isExpanded: $showsGuideDetails) {
                 VStack(alignment: .leading, spacing: 16) {
+                    Stepper(value: $householdMemberCount, in: 1...12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(householdTitle)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                            Text(householdSizeText)
+                                .font(.headline)
+                        }
+                    }
+                    .padding(14)
+                    .background(InsetCardBackground())
+
+                    HStack(spacing: 10) {
+                        Image(systemName: "drop.fill")
+                            .foregroundStyle(.blue)
+                        Text(waterAmount)
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.blue.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+
                     PreparednessGuideCard(
                         title: waterTitle,
                         amount: waterAmount,
@@ -1989,6 +1990,7 @@ private struct FamilyContactEditor: View {
             TextField(L10n.text("name", language: language), text: $contact.name)
                 .textFieldStyle(.roundedBorder)
                 .textContentType(.name)
+                .accessibilityIdentifier("contactName.\(contact.id)")
                 .textInputAutocapitalization(.words)
             TextField(L10n.text("role", language: language), text: $contact.role)
                 .textFieldStyle(.roundedBorder)
@@ -1998,14 +2000,21 @@ private struct FamilyContactEditor: View {
             }
             .pickerStyle(.segmented)
             if contact.isHouseholdMember {
+                HouseholdPortraitEditor(contact: contact, language: language)
                 Toggle(L10n.pick(language: language, english: "Add date of birth", norwegian: "Legg til fødselsdato", thai: "เพิ่มวันเกิด"), isOn: Binding(
                     get: { contact.birthDate != nil },
-                    set: { contact.birthDate = $0 ? Date() : nil }
+                    set: { setBirthDate($0 ? Date() : nil) }
                 ))
+                .tint(Color(red: 0.03, green: 0.30, blue: 0.65))
+                .accessibilityIdentifier("contactBirthDateToggle.\(contact.id)")
+                if contactSaveFailed {
+                    Text(L10n.pick(language: language, english: "Could not save the change. Try again.", norwegian: "Kunne ikke lagre endringen. Prøv igjen.", thai: "บันทึกการเปลี่ยนแปลงไม่ได้ ลองอีกครั้ง"))
+                        .font(.caption).foregroundStyle(.red)
+                }
                 if contact.birthDate != nil {
                     DatePicker(
                         L10n.pick(language: language, english: "Date of birth", norwegian: "Fødselsdato", thai: "วันเกิด"),
-                        selection: Binding(get: { contact.birthDate ?? Date() }, set: { contact.birthDate = $0 }),
+                        selection: Binding(get: { contact.birthDate ?? Date() }, set: { setBirthDate($0) }),
                         in: ...Date(), displayedComponents: .date
                     )
                     if let age = contact.age() {
@@ -2070,6 +2079,18 @@ private struct FamilyContactEditor: View {
             Button(cancelButtonTitle, role: .cancel) {}
         } message: {
             Text(deleteMessage)
+        }
+    }
+
+    private func setBirthDate(_ date: Date?) {
+        let old = contact.birthDate
+        contact.birthDate = date
+        do {
+            try modelContext.save()
+            contactSaveFailed = false
+        } catch {
+            contact.birthDate = old
+            contactSaveFailed = true
         }
     }
 
@@ -2315,6 +2336,18 @@ private struct SupplyGroupSection: View {
     let language: AppLanguage
     let deleteAction: (SupplyItem) -> Void
 
+    @State private var groupedItems: [SupplyIdentity.Group]
+
+    init(title: String, storageLocation: SupplyLocation, items: [SupplyItem], accent: Color, language: AppLanguage, deleteAction: @escaping (SupplyItem) -> Void) {
+        self.title = title
+        self.storageLocation = storageLocation
+        self.items = items
+        self.accent = accent
+        self.language = language
+        self.deleteAction = deleteAction
+        _groupedItems = State(initialValue: SupplyIdentity.groups(items))
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
@@ -2323,16 +2356,25 @@ private struct SupplyGroupSection: View {
                     .foregroundStyle(.primary)
             }
 
-            ForEach(items) { item in
-                SupplyItemEditor(
-                    item: item,
-                    storageLocation: storageLocation,
-                    accent: accent,
-                    language: language,
-                    deleteAction: { deleteAction(item) }
-                )
+            ForEach(groupedItems) { group in
+                if group.items.count == 1, let item = group.items.first {
+                    supplyEditor(item)
+                } else {
+                    DisclosureGroup {
+                        Text(L10n.pick(language: language, english: "Separate entries are preserved. Check each quantity and checkbox; amounts are not added automatically.", norwegian: "Registreringene er bevart hver for seg. Kontroller hver mengde og avhuking; mengdene summeres ikke automatisk.", thai: "เก็บแต่ละรายการไว้แยกกัน ตรวจสอบปริมาณและเครื่องหมายของแต่ละรายการ ระบบไม่รวมปริมาณอัตโนมัติ"))
+                            .font(.footnote).foregroundStyle(.secondary)
+                        ForEach(group.items) { item in supplyEditor(item) }
+                    } label: {
+                        Text("\(group.items.first?.name ?? "") · \(group.items.count) " + L10n.pick(language: language, english: "entries", norwegian: "registreringer", thai: "รายการ"))
+                    }
+                }
             }
         }
+        .onAppear { groupedItems = SupplyIdentity.groups(items) }
+        .onChange(of: Set(items.map(\.id))) { _, _ in groupedItems = SupplyIdentity.groups(items) }
+    }
+    private func supplyEditor(_ item: SupplyItem) -> some View {
+        SupplyItemEditor(item: item, storageLocation: storageLocation, accent: accent, language: language, deleteAction: { deleteAction(item) })
     }
 }
 

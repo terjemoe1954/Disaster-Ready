@@ -72,12 +72,26 @@ enum SupplyCoverageCalculator {
 
 enum ShoppingListSelectionStore {
     static let storageKey = "shoppingListSelection.v1"
+    static let observableStorageKey = "shoppingListSelection.v2"
+    static let didChangeNotification = Notification.Name("ShoppingListSelectionDidChange")
 
     static func load(defaults: UserDefaults = .standard) -> Set<String> {
-        Set(defaults.stringArray(forKey: storageKey) ?? [])
+        decode(defaults.string(forKey: observableStorageKey) ?? "")
+            ?? Set(defaults.stringArray(forKey: storageKey) ?? [])
+    }
+
+    static func decode(_ value: String) -> Set<String>? {
+        guard let data = value.data(using: .utf8), let ids = try? JSONDecoder().decode([String].self, from: data) else { return nil }
+        return Set(ids)
+    }
+
+    static func encode(_ selection: Set<String>) -> String {
+        String(decoding: try! JSONEncoder().encode(selection.sorted()), as: UTF8.self)
     }
 
     static func save(_ selection: Set<String>, defaults: UserDefaults = .standard) {
         defaults.set(selection.sorted(), forKey: storageKey)
+        defaults.set(encode(selection), forKey: observableStorageKey)
+        NotificationCenter.default.post(name: didChangeNotification, object: nil)
     }
 }

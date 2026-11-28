@@ -30,7 +30,8 @@ struct EventAwareMyPlanView: View {
             PersonalEmergencyPlanOverviewSection(
                 plan: plan,
                 household: household,
-                language: language
+                language: language,
+                openFamilyPlan: exportPlan
             )
 
             if let template {
@@ -401,8 +402,16 @@ private struct MyPlanSmartSuppliesStep: View {
                 Text(L10n.text("smart_supply.my_supplies.empty", language: language))
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(savedSupplies) { supply in
-                    savedSupplyRow(supply)
+                ForEach(SupplyIdentity.groups(savedSupplies)) { group in
+                    if group.items.count == 1, let supply = group.items.first {
+                        savedSupplyRow(supply)
+                    } else {
+                        DisclosureGroup {
+                            ForEach(group.items) { supply in savedSupplyRow(supply) }
+                        } label: {
+                            Text("\(group.items.first?.name ?? "") · \(group.items.count) " + L10n.pick(language: language, english: "entries", norwegian: "registreringer", thai: "รายการ"))
+                        }
+                    }
                 }
             }
         }
@@ -440,8 +449,9 @@ private struct MyPlanSmartSuppliesStep: View {
                     }
                     Spacer(minLength: 8)
                     if SupplyOwnershipMatcher.isConfirmedAvailable(
-                        recommendationName: item.localizedName(in: language),
-                        in: savedSupplies
+                        recommendation: item,
+                        in: savedSupplies,
+                        language: language
                     ) {
                         Text(L10n.pick(language: language, english: "Confirmed available", norwegian: "Bekreftet tilgjengelig", thai: "ยืนยันว่ามีแล้ว"))
                             .font(.caption.weight(.semibold))
@@ -535,10 +545,12 @@ private struct MyPlanSaveStep: View {
         ) {
             Button(action: save) {
                 Label(L10n.text("myplan.save.button", language: language), systemImage: "square.and.arrow.down.fill")
+                    .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderedProminent)
+            .tint(Color(red: 0.03, green: 0.30, blue: 0.65))
             .controlSize(.large)
             .accessibilityIdentifier("saveMyPlanButton")
 

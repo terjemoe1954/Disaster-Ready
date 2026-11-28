@@ -76,8 +76,12 @@ struct HomeHouseholdSafetyStatusSection: View {
                         Text(detail)
                             .font(.headline)
                             .foregroundStyle(.primary)
+                        if HouseholdSafetyStatusStore.wasImported() {
+                            Text(ReportText.pick(language, "Saved snapshot - confirm status again during an incident.", "Lagret kopi - bekreft status på nytt ved en hendelse.", "สำเนาที่บันทึกไว้ - ยืนยันสถานะอีกครั้งเมื่อเกิดเหตุ"))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                         if let updatedAt = snapshot.updatedAt {
-                            Text(updatedAt, format: .dateTime.hour().minute())
+                            Text(updatedAt, format: .dateTime.day().month().year().hour().minute())
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .environment(\.locale, AppLanguage.locale(for: language))
@@ -210,11 +214,15 @@ struct HomeHouseholdSafetyStatusSection: View {
     }
 
     private var title: String {
-        L10n.pick(language: language, english: "Active household status", norwegian: "Aktiv husstandsstatus", thai: "สถานะสมาชิกในบ้านที่ใช้งานอยู่")
+        HouseholdSafetyStatusStore.wasImported()
+            ? ReportText.pick(language, "Household status from backup", "Husstandsstatus fra sikkerhetskopi", "สถานะครัวเรือนจากข้อมูลสำรอง")
+            : L10n.pick(language: language, english: "Active household status", norwegian: "Aktiv husstandsstatus", thai: "สถานะสมาชิกในบ้านที่ใช้งานอยู่")
     }
 
     private var endTitle: String {
-        L10n.pick(language: language, english: "End incident", norwegian: "Avslutt hendelse", thai: "สิ้นสุดเหตุการณ์")
+        HouseholdSafetyStatusStore.wasImported()
+            ? ReportText.pick(language, "Clear saved status", "Tøm lagret status", "ล้างสถานะที่บันทึกไว้")
+            : L10n.pick(language: language, english: "End incident", norwegian: "Avslutt hendelse", thai: "สิ้นสุดเหตุการณ์")
     }
 
     private var shareTitle: String {
@@ -239,7 +247,9 @@ struct HomeHouseholdSafetyStatusSection: View {
     }
 
     private var endConfirmationTitle: String {
-        L10n.pick(language: language, english: "End the active incident?", norwegian: "Avslutt den aktive hendelsen?", thai: "สิ้นสุดเหตุการณ์ที่กำลังดำเนินอยู่หรือไม่")
+        HouseholdSafetyStatusStore.wasImported()
+            ? ReportText.pick(language, "Clear the status imported from backup?", "Tømme statusen fra sikkerhetskopien?", "ล้างสถานะที่นำเข้าจากข้อมูลสำรองหรือไม่")
+            : L10n.pick(language: language, english: "End the active incident?", norwegian: "Avslutt den aktive hendelsen?", thai: "สิ้นสุดเหตุการณ์ที่กำลังดำเนินอยู่หรือไม่")
     }
 
     private var endConfirmationMessage: String {
@@ -428,6 +438,7 @@ private struct CommunicationOutageOfflineSection: View {
 private struct EmergencyModeHouseholdStatusSection: View {
     @State private var statuses: [String: HouseholdSafetyStatus] = [:]
     @State private var updatedAt: Date?
+    @State private var isImportedStatus = false
     @State private var showingResetConfirmation = false
 
     let members: [FamilyContact]
@@ -475,6 +486,10 @@ private struct EmergencyModeHouseholdStatusSection: View {
                     )
                 }
 
+                if isImportedStatus {
+                    Text(ReportText.pick(language, "Imported snapshot - confirm each status again.", "Importert kopi - bekreft hver status på nytt.", "สำเนาที่นำเข้า - ยืนยันแต่ละสถานะอีกครั้ง"))
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 if let updatedAt {
                     Text(updatedText(for: updatedAt))
                         .font(.caption)
@@ -495,6 +510,7 @@ private struct EmergencyModeHouseholdStatusSection: View {
             let snapshot = HouseholdSafetyStatusStore.load()
             statuses = snapshot.statuses
             updatedAt = snapshot.updatedAt
+            isImportedStatus = HouseholdSafetyStatusStore.wasImported()
         }
         .confirmationDialog(
             resetConfirmationTitle,
@@ -537,6 +553,7 @@ private struct EmergencyModeHouseholdStatusSection: View {
     }
 
     private func save() {
+        isImportedStatus = false
         HouseholdSafetyStatusStore.save(
             HouseholdSafetySnapshot(statuses: statuses, updatedAt: updatedAt)
         )
@@ -544,7 +561,7 @@ private struct EmergencyModeHouseholdStatusSection: View {
 
     private func updatedText(for date: Date) -> String {
         let formattedDate = date.formatted(
-            Date.FormatStyle(date: .omitted, time: .shortened)
+            Date.FormatStyle(date: .abbreviated, time: .shortened)
                 .locale(AppLanguage.locale(for: language))
         )
         return L10n.pick(

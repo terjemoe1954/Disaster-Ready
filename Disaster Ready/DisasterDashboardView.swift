@@ -39,7 +39,8 @@ struct DisasterDashboardView: View {
     @Query(sort: \HouseholdRole.title) private var householdRoles: [HouseholdRole]
     @Query(sort: \SupplyItem.name) private var supplies: [SupplyItem]
 
-    @State private var selectedEmergencyType: EmergencyType = .extremeWeather
+    @State private var selectedEmergencyType: EmergencyType = EmergencyType(rawValue: UserDefaults.standard.string(forKey: "selectedEmergencyType") ?? "") ?? .extremeWeather
+    @State private var importedHouseholdCount: Int?
     @State private var householdProfile = HouseholdProfile.defaultProfile(locale: .current, householdSize: 1)
     @State private var paymentPreparedness = PaymentPreparednessChecklist()
     @State private var selectedTab: DashboardTab = .overview
@@ -57,6 +58,7 @@ struct DisasterDashboardView: View {
     @State private var inventoryScrollRequest = 0
     @State private var paymentScrollRequest = 0
     @State private var showingFamilyPlanExport = false
+    @State private var backupRestoreRevision = UUID()
     @State private var backupDocument = DisasterBackupDocument(payload: .empty)
     @State private var showingBackupExporter = false
     @State private var showingBackupImporter = false
@@ -81,6 +83,11 @@ struct DisasterDashboardView: View {
             TabView(selection: $selectedTab) {
                 Tab(overviewTabTitle, systemImage: "house.fill", value: DashboardTab.overview) {
                     dashboardScrollView {
+                        EmergencyTypePickerSection(
+                            selection: $selectedEmergencyType,
+                            language: selectedLanguage,
+                            accessibilityID: "overviewEmergencyTypePicker"
+                        )
                         HomeEssentialOverviewSection(
                             householdMemberNames: householdMembers.map(\.name),
                             municipality: householdProfile.municipality,
@@ -333,7 +340,11 @@ struct DisasterDashboardView: View {
                         )
                     }
                 }
+                Tab(ReportText.pick(selectedLanguage, "Reports", "Rapporter", "รายงาน"), systemImage: "doc.text", value: DashboardTab.reports) {
+                    ReportsDashboardView(emergency: selectedEmergencyType, household: $householdProfile, plan: currentEmergencyPlan, contacts: familyContacts, roles: householdRoles, importantNumbers: importantNumbers, supplies: supplies, plans: householdPlans, language: selectedLanguage)
+                }
             }
+            .id(backupRestoreRevision)
             .tint(Color.primary)
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
@@ -436,16 +447,7 @@ struct DisasterDashboardView: View {
             )
         }
         .sheet(isPresented: $showingFamilyPlanExport) {
-            if let plan = currentEmergencyPlan {
-                FamilyPlanPDFExportSheet(
-                    emergencyType: selectedEmergencyType,
-                    plan: plan,
-                    household: householdProfile,
-                    roles: householdRoles,
-                    contacts: familyContacts,
-                    language: selectedLanguage
-                )
-            }
+            CombinedFamilyPlanSheet(plans: householdPlans, household: householdProfile, contacts: familyContacts, roles: householdRoles, numbers: importantNumbers, language: selectedLanguage)
         }
         .sheet(isPresented: $showingHomeHouseholdProfile) {
             HomeHouseholdProfileSheet(
@@ -480,7 +482,6 @@ struct DisasterDashboardView: View {
             householdMemberCount = householdProfile.householdSize
             householdSafetySnapshot = HouseholdSafetyStatusStore.load()
             selectedLanguage = AppLanguage(rawValue: preferredLanguageCode) ?? .current
-            relocalizeDefaultSupplies(to: selectedLanguage)
             if supplyReviewRemindersEnabled {
                 await synchronizeSupplyReminders(requestAuthorization: false)
             }
@@ -546,13 +547,14 @@ struct DisasterDashboardView: View {
         }
         .onChange(of: selectedLanguage) { _, newValue in
             preferredLanguageCode = newValue.rawValue
-            relocalizeDefaultSupplies(to: newValue)
         }
-        .onChange(of: selectedEmergencyType) { _, _ in
+        .onChange(of: selectedEmergencyType) { _, newValue in
+            UserDefaults.standard.set(newValue.rawValue, forKey: "selectedEmergencyType")
             ensureEmergencyPlans()
         }
         .onChange(of: householdMemberCount) { oldValue, newValue in
-            updateGeneratedWaterQuantity(from: oldValue, to: newValue)
+            if importedHouseholdCount != newValue { updateGeneratedWaterQuantity(from: oldValue, to: newValue) }
+            importedHouseholdCount = nil
             if householdProfile.householdSize != newValue {
                 householdProfile.householdSize = newValue
             }
@@ -631,6 +633,7 @@ struct DisasterDashboardView: View {
         case .plan: planTabTitle
         case .supplies: suppliesTabTitle
         case .contacts: contactsTabTitle
+        case .reports: ReportText.pick(selectedLanguage, "Reports", "Rapporter", "รายงาน")
         }
     }
 
@@ -1123,7 +1126,7 @@ struct DisasterDashboardView: View {
         var existingNames = Set(
             supplies
                 .filter { $0.storageLocation == location.rawValue }
-                .map { $0.name.localizedLowercase }
+                .map { SupplyIdentity.key(for: $0.name) }
         )
         let detail = L10n.pick(
             language: selectedLanguage,
@@ -1134,8 +1137,8 @@ struct DisasterDashboardView: View {
 
         for recommendation in recommendations {
             let name = recommendation.localizedName(in: selectedLanguage)
-            guard !existingNames.contains(name.localizedLowercase) else { continue }
-            existingNames.insert(name.localizedLowercase)
+            guard !existingNames.contains(SupplyIdentity.key(for: name)) else { continue }
+            existingNames.insert(SupplyIdentity.key(for: name))
 
             modelContext.insert(
                 SupplyItem(
@@ -1150,21 +1153,11 @@ struct DisasterDashboardView: View {
     }
 
     private func addRecommendedHomeSupplies() {
-        for key in recommendedHomeSupplyKeys {
-            if let existingItem = homeSupplies.first(where: {
-                localizedSupplyNames(for: key).contains($0.name.trimmingCharacters(in: .whitespacesAndNewlines))
-            }) {
-                if existingItem.quantity.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    existingItem.quantity = recommendedQuantity(for: key)
-                }
-            } else {
-                modelContext.insert(
-                    recommendedHomeSupply(
-                        key,
-                        detailKey: key + "_detail",
-                        quantity: recommendedQuantity(for: key)
-                    )
-                )
+        // Both entry points use the same recommendation catalogue.
+        addSmartHomeSupplies()
+        for item in homeSupplies where SupplyIdentity.matches(item.name, L10n.text("supply.water", language: selectedLanguage)) {
+            if item.quantity.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                item.quantity = recommendedWaterQuantity
             }
         }
     }
@@ -1197,72 +1190,15 @@ struct DisasterDashboardView: View {
     }
 
     private func prepareBackupExport() {
-        backupDocument = DisasterBackupDocument(
-            payload: DisasterBackupPayload(
-                householdMemberCount: householdMemberCount,
-                householdProfile: householdProfile,
-                exportDate: Date(),
-                familyContacts: familyContacts.map {
-                    FamilyContactSnapshot(
-                        name: $0.name,
-                        role: $0.role,
-                        phoneNumber: $0.phoneNumber,
-                        notes: $0.notes,
-                        isHouseholdMember: $0.isHouseholdMember,
-                        birthDate: $0.birthDate,
-                        address: $0.address
-                    )
-                },
-                importantNumbers: importantNumbers.map {
-                    ImportantNumberSnapshot(
-                        label: $0.label,
-                        phoneNumber: $0.phoneNumber,
-                        notes: $0.notes
-                    )
-                },
-                householdPlans: householdPlans.map {
-                    HouseholdPlanSnapshot(
-                        scenarioIdentifier: $0.scenarioIdentifier,
-                        reunionPoint: $0.reunionPoint,
-                        evacuationDestination: $0.evacuationDestination,
-                        shelterZone: $0.shelterZone,
-                        gasShutoffNote: $0.gasShutoffNote,
-                        medicalLead: $0.medicalLead,
-                        petLead: $0.petLead,
-                        // Kept in the schema for legacy imports, but excluded from new unencrypted backups.
-                        familyPassword: "",
-                        alternativeAccommodation: $0.alternativeAccommodation,
-                        familyFriendLocation: $0.familyFriendLocation,
-                        secondaryHome: $0.secondaryHome,
-                        safePlaceNote: $0.safePlaceNote,
-                        waterStopcockNote: $0.waterStopcockNote,
-                        mainElectricalPanelNote: $0.mainElectricalPanelNote,
-                        lastReviewedAt: $0.lastReviewedAt
-                    )
-                },
-                householdRoles: householdRoles.map {
-                    HouseholdRoleSnapshot(
-                        title: $0.title,
-                        person: $0.person,
-                        task: $0.task,
-                        systemImage: $0.systemImage
-                    )
-                },
-                supplies: (homeSupplies + carSupplies).map {
-                    SupplyItemSnapshot(
-                        name: $0.name,
-                        detail: $0.detail,
-                        isPacked: $0.isPacked,
-                        storageLocation: $0.storageLocation,
-                        quantity: $0.quantity,
-                        reviewDate: $0.reviewDate
-                    )
-                },
-                drillCompletionDates: DrillCompletionStore.load(),
-                paymentPreparedness: paymentPreparedness
-            )
-        )
-        showingBackupExporter = true
+        do {
+            backupDocument = DisasterBackupDocument(payload: try CompleteBackupTransfer.capture(
+                context: modelContext, household: householdProfile, payment: paymentPreparedness,
+                preferences: .capture(selectedEmergencyType: selectedEmergencyType, language: selectedLanguage)))
+            showingBackupExporter = true
+        } catch {
+            transferMessage = ReportText.pick(selectedLanguage, "The complete backup could not be created. No partial backup was exported; existing data is unchanged.", "Den komplette sikkerhetskopien kunne ikke lages. Ingen ufullstendig kopi ble eksportert; eksisterende data er uendret.", "สร้างข้อมูลสำรองฉบับสมบูรณ์ไม่ได้ ไม่ได้ส่งออกข้อมูลที่ไม่ครบและข้อมูลเดิมไม่เปลี่ยนแปลง")
+            showingTransferAlert = true
+        }
     }
 
     private func handleBackupExport(_ result: Result<URL, Error>) {
@@ -1299,6 +1235,7 @@ struct DisasterDashboardView: View {
                     }
                 }
 
+                guard (try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) <= 100 * 1024 * 1024 else { throw DocumentLibraryError.tooLarge }
                 let data = try Data(contentsOf: url)
                 let payload = try DisasterBackupPayload.decode(from: data)
                 try payload.validateForImport()
@@ -1438,91 +1375,29 @@ struct DisasterDashboardView: View {
     }
 
     private func restore(from payload: DisasterBackupPayload) throws {
-        try modelContext.transaction {
-            familyContacts.forEach(modelContext.delete)
-            importantNumbers.forEach(modelContext.delete)
-            householdPlans.forEach(modelContext.delete)
-            householdRoles.forEach(modelContext.delete)
-            homeSupplies.forEach(modelContext.delete)
-            carSupplies.forEach(modelContext.delete)
-
-            payload.familyContacts
-                .map {
-                    FamilyContact(
-                        name: $0.name,
-                        role: $0.role,
-                        phoneNumber: $0.phoneNumber,
-                        notes: $0.notes,
-                        isHouseholdMember: $0.isHouseholdMember ?? true,
-                        birthDate: $0.birthDate,
-                        address: $0.address
-                    )
-                }
-                .forEach(modelContext.insert)
-            payload.importantNumbers
-                .map { ImportantNumber(label: $0.label, phoneNumber: $0.phoneNumber, notes: $0.notes) }
-                .forEach(modelContext.insert)
-            payload.householdPlans
-                .map {
-                    HouseholdPlan(
-                        scenarioIdentifier: $0.scenarioIdentifier,
-                        reunionPoint: $0.reunionPoint,
-                        evacuationDestination: $0.evacuationDestination,
-                        shelterZone: $0.shelterZone,
-                        gasShutoffNote: $0.gasShutoffNote,
-                        medicalLead: $0.medicalLead,
-                        petLead: $0.petLead,
-                        familyPassword: $0.familyPassword,
-                        alternativeAccommodation: $0.alternativeAccommodation,
-                        familyFriendLocation: $0.familyFriendLocation,
-                        secondaryHome: $0.secondaryHome,
-                        safePlaceNote: $0.safePlaceNote,
-                        waterStopcockNote: $0.waterStopcockNote,
-                        mainElectricalPanelNote: $0.mainElectricalPanelNote,
-                        lastReviewedAt: $0.lastReviewedAt
-                    )
-                }
-                .forEach(modelContext.insert)
-            payload.householdRoles
-                .map {
-                    HouseholdRole(
-                        title: $0.title,
-                        person: $0.person,
-                        task: $0.task,
-                        systemImage: $0.systemImage
-                    )
-                }
-                .forEach(modelContext.insert)
-            payload.supplies
-                .map {
-                    SupplyItem(
-                        name: $0.name,
-                        detail: $0.detail,
-                        isPacked: $0.isPacked,
-                        storageLocation: $0.storageLocation,
-                        quantity: $0.quantity ?? "",
-                        reviewDate: $0.reviewDate
-                    )
-                }
-                .forEach(modelContext.insert)
-        }
-
+        try CompleteBackupTransfer.restoreRecords(payload, context: modelContext)
+        CompleteBackupTransfer.restoreChoices(payload)
         if let restoredProfile = payload.householdProfile {
+            importedHouseholdCount = restoredProfile.householdSize
             householdProfile = restoredProfile
             HouseholdProfileStore.save(restoredProfile)
             householdMemberCount = restoredProfile.householdSize
         } else if let restoredHouseholdMemberCount = payload.householdMemberCount {
+            importedHouseholdCount = restoredHouseholdMemberCount
             householdMemberCount = restoredHouseholdMemberCount
             householdProfile.householdSize = restoredHouseholdMemberCount
             HouseholdProfileStore.save(householdProfile)
         }
-        DrillCompletionStore.save(payload.drillCompletionDates ?? [:])
-        paymentPreparedness = payload.paymentPreparedness?
-            .normalized(for: householdProfile.countryCode)
-            ?? PaymentPreparednessChecklist(countryCode: householdProfile.countryCode)
-        PaymentPreparednessStore.save(paymentPreparedness)
-        HouseholdSafetyStatusStore.clear()
-        householdSafetySnapshot = .empty
+        paymentPreparedness = PaymentPreparednessStore.load(countryCode: householdProfile.countryCode)
+        if let preferences = payload.preferences {
+            selectedEmergencyType = preferences.selectedEmergencyType
+            selectedLanguage = AppLanguage(rawValue: preferences.preferredLanguageCode) ?? selectedLanguage
+        }
+        if payload.householdSafetySnapshot == nil { HouseholdSafetyStatusStore.clear() }
+        householdSafetySnapshot = HouseholdSafetyStatusStore.load()
+        drillCompletionDates = DrillCompletionStore.load()
+        hasSeenOnboarding = true
+        backupRestoreRevision = UUID()
     }
 
     private func seedDataIfNeeded() {
@@ -1688,23 +1563,12 @@ struct DisasterDashboardView: View {
         ]
     }
 
-    private var missingRecommendedSupplyKeys: [String] {
-        let existingNames = Set(homeSupplies.map { $0.name.trimmingCharacters(in: .whitespacesAndNewlines) })
-        return recommendedHomeSupplyKeys.filter { key in
-            existingNames.isDisjoint(with: localizedSupplyNames(for: key))
-        }
-    }
-
     private var hasRecommendedSupplyUpdates: Bool {
-        if !missingRecommendedSupplyKeys.isEmpty {
-            return true
-        }
-
-        return recommendedHomeSupplyKeys.contains { key in
-            homeSupplies.contains {
-                localizedSupplyNames(for: key).contains($0.name.trimmingCharacters(in: .whitespacesAndNewlines))
-                    && $0.quantity.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            }
+        homeSupplyRecommendations.contains { recommendation in
+            !homeSupplies.contains { SupplyIdentity.matches($0.name, recommendation.localizedName(in: selectedLanguage)) }
+        } || homeSupplies.contains {
+            SupplyIdentity.matches($0.name, L10n.text("supply.water", language: selectedLanguage))
+                && $0.quantity.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
     }
 
@@ -1762,7 +1626,7 @@ struct DisasterDashboardView: View {
 
     private var backupFileName: String {
         let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
+        formatter.dateFormat = "yyyy-MM-dd-HHmmss"
         return "disaster-ready-backup-\(formatter.string(from: Date()))"
     }
 
@@ -1831,13 +1695,20 @@ struct DisasterDashboardView: View {
             )
         }
 
+        if let choices = payload.shoppingListSelection {
+            summaryLines.append(ReportText.pick(selectedLanguage, "Shopping-list choices: \(choices.count)", "Handlelistevalg: \(choices.count)", "รายการที่เลือกซื้อ: \(choices.count)"))
+        }
+        if let documents = payload.documentCopies {
+            summaryLines.append(ReportText.pick(selectedLanguage, "Document copies: \(documents.count)", "Dokumentkopier: \(documents.count)", "สำเนาเอกสาร: \(documents.count)"))
+        }
+        summaryLines.insert(ReportText.pick(selectedLanguage, "Created: \(payload.exportDate.formatted(date: .abbreviated, time: .shortened))", "Opprettet: \(payload.exportDate.formatted(date: .abbreviated, time: .shortened))", "สร้างเมื่อ: \(payload.exportDate.formatted(date: .abbreviated, time: .shortened))"), at: 0)
         let summary = summaryLines.map { "• \($0)" }.joined(separator: "\n")
 
         return L10n.pick(
             language: selectedLanguage,
-            english: "The backup contains:\n\(summary)\n\nImporting replaces all current local data and cannot be undone.",
-            norwegian: "Sikkerhetskopien inneholder:\n\(summary)\n\nImport erstatter alle lokale data og kan ikke angres.",
-            thai: "ข้อมูลสำรองประกอบด้วย:\n\(summary)\n\nการนำเข้าจะแทนที่ข้อมูลในเครื่องทั้งหมดและไม่สามารถย้อนกลับได้"
+            english: "The backup contains:\n\(summary)\n\nImport replaces plans, contacts, supplies and saved choices. Document copies are added while existing copies are preserved. Save your own complete backup first. This file is a snapshot, not live synchronization.",
+            norwegian: "Sikkerhetskopien inneholder:\n\(summary)\n\nImport erstatter planer, kontakter, utstyr og lagrede valg. Dokumentkopier legges til mens eksisterende kopier beholdes. Lag din egen komplette sikkerhetskopi først. Filen er et øyeblikksbilde, ikke løpende synkronisering.",
+            thai: "ข้อมูลสำรองประกอบด้วย:\n\(summary)\n\nการนำเข้าจะแทนที่แผน รายชื่อติดต่อ อุปกรณ์ และตัวเลือก โดยเพิ่มสำเนาเอกสารและเก็บสำเนาเดิมไว้ สำรองข้อมูลของคุณก่อน ไฟล์นี้เป็นภาพรวม ณ เวลาหนึ่ง ไม่ใช่การซิงค์แบบสด"
         )
     }
 

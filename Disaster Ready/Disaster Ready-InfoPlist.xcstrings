@@ -48,6 +48,28 @@
           }
         }
       }
+    },
+    "NSCameraUsageDescription" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use the camera to scan or photograph document copies stored locally in Disaster Ready."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bruk kameraet til å skanne eller fotografere dokumentkopier som lagres lokalt i Disaster Ready."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ใช้กล้องสแกนหรือถ่ายภาพสำเนาเอกสารที่เก็บไว้ใน Disaster Ready บนเครื่อง"
+          }
+        }
+      }
     }
   },
   "version" : "1.3"

@@ -8,7 +8,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct DisasterBackupPayload: Codable, Equatable {
-    static let currentSchemaVersion = 5
+    static let currentSchemaVersion = 8
 
     var schemaVersion: Int? = currentSchemaVersion
     var householdMemberCount: Int? = nil
@@ -21,6 +21,10 @@ struct DisasterBackupPayload: Codable, Equatable {
     var supplies: [SupplyItemSnapshot]
     var drillCompletionDates: [String: Date]? = nil
     var paymentPreparedness: PaymentPreparednessChecklist? = nil
+    var documentCopies: [DocumentCopySnapshot]? = nil
+    var shoppingListSelection: [String]? = nil
+    var preferences: BackupPreferences? = nil
+    var householdSafetySnapshot: HouseholdSafetySnapshot? = nil
 
     static let empty = DisasterBackupPayload(
         exportDate: .distantPast,
@@ -46,7 +50,27 @@ struct DisasterBackupPayload: Codable, Equatable {
         return try decoder.decode(DisasterBackupPayload.self, from: data)
     }
 
+    @MainActor
     func validateForImport() throws {
+        for ids in [familyContacts.compactMap(\.id), importantNumbers.compactMap(\.id), householdPlans.compactMap(\.id), householdRoles.compactMap(\.id), supplies.compactMap(\.id)] {
+            guard Set(ids).count == ids.count else { throw CocoaError(.fileReadCorruptFile) }
+        }
+        for contact in familyContacts {
+            if let photo = contact.photoData {
+                guard photo.count <= PhotoImportSupport.maxPortraitBytes else { throw DocumentLibraryError.tooLarge }
+                _ = try PhotoImportSupport.image(photo, maxPixelSize: 1024)
+            }
+        }
+        if let preferences {
+            guard AppLanguage(rawValue: preferences.preferredLanguageCode) != nil,
+                  ["system", "light", "dark"].contains(preferences.preferredAppearance) else { throw CocoaError(.fileReadCorruptFile) }
+        }
+        if let documentCopies {
+            guard documentCopies.count <= ProtectedDocumentLibrary.maxDocuments,
+                  Set(documentCopies.map { $0.record.id }).count == documentCopies.count,
+                  documentCopies.reduce(0, { $0 + $1.pdfData.count }) <= ProtectedDocumentLibrary.maxTotalBytes else { throw DocumentLibraryError.libraryLimit }
+            for copy in documentCopies { try ProtectedDocumentLibrary.validate(copy) }
+        }
         let importedVersion = schemaVersion ?? 1
         guard importedVersion > 0, importedVersion <= Self.currentSchemaVersion else {
             throw DisasterBackupValidationError.unsupportedSchemaVersion(importedVersion)
@@ -66,7 +90,8 @@ struct DisasterBackupPayload: Codable, Equatable {
             throw DisasterBackupValidationError.invalidHouseholdMemberCount
         }
 
-        let containsData = householdMemberCount != nil
+        let containsData = !(documentCopies?.isEmpty ?? true)
+            || householdMemberCount != nil
             || householdProfile != nil
             || !familyContacts.isEmpty
             || !importantNumbers.isEmpty
@@ -75,6 +100,7 @@ struct DisasterBackupPayload: Codable, Equatable {
             || !supplies.isEmpty
             || !(drillCompletionDates?.isEmpty ?? true)
             || (paymentPreparedness?.completedCount ?? 0) > 0
+            || !(shoppingListSelection?.isEmpty ?? true)
         guard containsData else {
             throw DisasterBackupValidationError.emptyBackup
         }
@@ -101,12 +127,17 @@ struct FamilyContactSnapshot: Codable, Equatable {
     var isHouseholdMember: Bool? = nil
     var birthDate: Date? = nil
     var address: String? = nil
+    var photoData: Data? = nil
+    var id: UUID? = nil
+
 }
 
 struct ImportantNumberSnapshot: Codable, Equatable {
     var label: String
     var phoneNumber: String
     var notes: String
+    var id: UUID? = nil
+
 }
 
 struct HouseholdPlanSnapshot: Codable, Equatable {
@@ -126,6 +157,8 @@ struct HouseholdPlanSnapshot: Codable, Equatable {
     var mainElectricalPanelNote: String? = nil
     var lastReviewedAt: Date? = nil
 
+    var id: UUID? = nil
+
 }
 
 struct HouseholdRoleSnapshot: Codable, Equatable {
@@ -133,6 +166,8 @@ struct HouseholdRoleSnapshot: Codable, Equatable {
     var person: String
     var task: String
     var systemImage: String
+    var id: UUID? = nil
+
 }
 
 struct SupplyItemSnapshot: Codable, Equatable {
@@ -142,6 +177,8 @@ struct SupplyItemSnapshot: Codable, Equatable {
     var storageLocation: String
     var quantity: String?
     var reviewDate: Date?
+
+    var id: UUID? = nil
 
 }
 

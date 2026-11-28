@@ -266,6 +266,7 @@ final class FamilyContact {
     var isHouseholdMember: Bool = true
     var birthDate: Date? = nil
     var address: String? = nil
+    @Attribute(.externalStorage) var photoData: Data? = nil
 
     init(
         id: UUID = UUID(),
@@ -275,7 +276,8 @@ final class FamilyContact {
         notes: String,
         isHouseholdMember: Bool = true,
         birthDate: Date? = nil,
-        address: String? = nil
+        address: String? = nil,
+        photoData: Data? = nil
     ) {
         self.id = id
         self.name = name
@@ -285,6 +287,7 @@ final class FamilyContact {
         self.isHouseholdMember = isHouseholdMember
         self.birthDate = birthDate
         self.address = address
+        self.photoData = photoData
     }
 
     func age(on date: Date = Date(), calendar: Calendar = .current) -> Int? {

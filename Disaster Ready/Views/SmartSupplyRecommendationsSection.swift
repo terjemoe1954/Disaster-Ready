@@ -66,18 +66,18 @@ struct SmartSupplyRecommendationsSection: View {
     private var homeDetail: String {
         L10n.pick(
             language: language,
-            english: "Add \(homeCount) suggestions and open your inventory.",
-            norwegian: "Legg til \(homeCount) forslag og åpne utstyrsoversikten.",
-            thai: "เพิ่มคำแนะนำ \(homeCount) รายการและเปิดรายการอุปกรณ์ของคุณ"
+            english: "Add suggestions not already recorded and open your inventory.",
+            norwegian: "Legg til forslag som ikke er registrert, og åpne utstyrsoversikten.",
+            thai: "เพิ่มเฉพาะคำแนะนำที่ยังไม่ได้บันทึก แล้วเปิดรายการอุปกรณ์"
         )
     }
 
     private var evacuationDetail: String {
         L10n.pick(
             language: language,
-            english: "Add \(evacuationCount) light essentials and open your inventory.",
-            norwegian: "Legg til \(evacuationCount) lette nødvendigheter og åpne utstyrsoversikten.",
-            thai: "เพิ่มของจำเป็นน้ำหนักเบา \(evacuationCount) รายการและเปิดรายการอุปกรณ์ของคุณ"
+            english: "Add light essentials not already recorded and open your inventory.",
+            norwegian: "Legg til lette nødvendigheter som ikke er registrert, og åpne utstyrsoversikten.",
+            thai: "เพิ่มเฉพาะของจำเป็นน้ำหนักเบาที่ยังไม่ได้บันทึก แล้วเปิดรายการอุปกรณ์"
         )
     }
 

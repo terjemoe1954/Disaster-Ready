@@ -5,6 +5,7 @@ struct EmergencyTypePickerSection: View {
 
     @Binding var selection: EmergencyType
     let language: AppLanguage
+    var accessibilityID: String = "emergencyTypePicker"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -48,7 +49,7 @@ struct EmergencyTypePickerSection: View {
                     .fill(.secondary.opacity(0.10))
             )
             .accessibilityLabel("\(title): \(selection.localizedName(in: language))")
-            .accessibilityIdentifier("emergencyTypePicker")
+            .accessibilityIdentifier(accessibilityID)
         }
         .padding(20)
         .background(DashboardCardBackground())

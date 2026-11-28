@@ -8,6 +8,216 @@
 import XCTest
 
 final class Disaster_ReadyUITests: XCTestCase {
+    @MainActor
+    func testImportRestoresShoppingChoicesWhileListAlreadyOpen() throws {
+        let app = XCUIApplication()
+        app.launchArguments = standardLaunchArguments(language: "nb")
+        app.launch()
+        tabItem(named: "Utstyr", in: app).tap()
+        let batteries = app.buttons.matching(NSPredicate(format: "label == %@", "Batterier")).firstMatch
+        XCTAssertTrue(batteries.waitForExistence(timeout: 8))
+        if batteries.value as? String == "Lagt til i handlelisten" { batteries.tap() }
+        XCTAssertEqual(batteries.value as? String, "Legg til i handlelisten")
+        app.buttons["settingsButton"].tap()
+        let importButton = app.buttons["Importer sikkerhetskopi"]
+        scrollToHittable(importButton, in: app); importButton.tap()
+        let onDevice = app.buttons["On My iPad"]
+        if onDevice.waitForExistence(timeout: 15) { onDevice.tap() }
+        let fixture = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Backup-check-QA")).firstMatch
+        XCTAssertTrue(fixture.waitForExistence(timeout: 45), app.debugDescription)
+        fixture.tap()
+        let replace = app.buttons["Erstatt data"]
+        XCTAssertTrue(replace.waitForExistence(timeout: 10), app.debugDescription); replace.tap()
+        let ok = app.alerts.buttons["OK"]
+        XCTAssertTrue(ok.waitForExistence(timeout: 10), app.debugDescription); ok.tap()
+        tabItem(named: "Utstyr", in: app).tap()
+        for name in ["Batterier", "Nødvendige medisiner", "Batteridrevet radio eller sveiveradio", "Holdbar mat", "Førstehjelpsutstyr", "Mat, vann og utstyr til kjæledyr"] {
+            let row = app.buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 5), name)
+            XCTAssertEqual(row.value as? String, "Lagt til i handlelisten", name)
+        }
+        let optional = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "BØR HA")).firstMatch
+        scrollToHittable(optional, in: app); optional.tap()
+        let hygiene = app.buttons.matching(NSPredicate(format: "label == %@", "Hygieneutstyr")).firstMatch
+        XCTAssertTrue(hygiene.waitForExistence(timeout: 5))
+        XCTAssertEqual(hygiene.value as? String, "Lagt til i handlelisten")
+        app.terminate(); app.launch(); tabItem(named: "Utstyr", in: app).tap()
+        XCTAssertEqual(batteries.value as? String, "Lagt til i handlelisten")
+    }
+
+    @MainActor
+    func testHouseholdPortraitAndBirthDateControlSurviveRelaunch() throws {
+        let app = XCUIApplication()
+        app.launchArguments = standardLaunchArguments(language: "en") + ["-preferredAppearance", "dark"]
+        app.launch(); tabItem(named: "Contacts", in: app).tap()
+        let addMember = app.buttons["Add member"]
+        scrollToHittable(addMember, in: app); addMember.tap()
+        let name = app.textFields.matching(NSPredicate(format: "identifier BEGINSWITH %@", "contactName.")).firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        let contactID = String(name.identifier.dropFirst("contactName.".count))
+        scrollToHittable(name, in: app); name.tap(); name.typeText("000 Portrait QA " + String(UUID().uuidString.prefix(6)))
+        let picker = app.buttons["householdPortraitPicker." + contactID]
+        scrollToHittable(picker, in: app); picker.tap()
+        let photo = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] %@", "Photo,")).firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 60), app.debugDescription); photo.tap()
+        let portrait = app.images["householdPortrait." + contactID]
+        XCTAssertTrue(portrait.waitForExistence(timeout: 15), app.debugDescription)
+        let birth = app.switches["contactBirthDateToggle." + contactID]
+        scrollToHittable(birth, in: app)
+        if birth.value as? String == "1" { birth.tap() }
+        birth.tap()
+        XCTAssertEqual(birth.value as? String, "1")
+        let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "Household-portrait-dark-birth-toggle"; attachment.lifetime = .keepAlways; add(attachment)
+        app.terminate(); app.launch(); tabItem(named: "Contacts", in: app).tap()
+        XCTAssertTrue(portrait.waitForExistence(timeout: 8))
+        XCTAssertEqual(birth.value as? String, "1")
+    }
+
+    @MainActor
+    func testSavePlanButtonInDarkAppearance() throws { try checkSavePlanAppearance("dark") }
+
+    @MainActor
+    func testSavePlanButtonInLightAppearance() throws { try checkSavePlanAppearance("light") }
+
+    @MainActor
+    private func checkSavePlanAppearance(_ appearance: String) throws {
+        let app = XCUIApplication()
+        app.launchArguments = standardLaunchArguments(language: "en") + ["-preferredAppearance", appearance, "-AppleLocale", "nb_NO"]
+        app.launch()
+        tabItem(named: "Plan", in: app).tap()
+        let scroll = app.scrollViews.firstMatch
+        let step = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Save or update plan")).firstMatch
+        XCTAssertTrue(step.waitForExistence(timeout: 8), app.debugDescription)
+        scrollToHittable(step, in: scroll); step.tap()
+        let save = app.buttons["saveMyPlanButton"]
+        XCTAssertTrue(save.waitForExistence(timeout: 5)); scrollToHittable(save, in: scroll)
+        XCTAssertFalse(save.label.isEmpty); save.tap()
+        XCTAssertTrue(app.staticTexts["myPlanSaveStatus"].waitForExistence(timeout: 5))
+        let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "Plan-save-" + appearance; attachment.lifetime = .keepAlways; add(attachment)
+    }
+
+    @MainActor
+    func testCombinedFamilyPlanCanBeOpenedAndPreviewed() throws {
+        let app = launchEnglishApp()
+        tabItem(named: "Plan", in: app).tap()
+        let button = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Family plan: all scenarios and contacts")).firstMatch
+        scrollToHittable(button, in: app.scrollViews.firstMatch); button.tap()
+        let personal = app.switches["combinedPlanPersonalDetails"]
+        XCTAssertTrue(personal.waitForExistence(timeout: 5)); XCTAssertEqual(personal.value as? String, "0")
+        app.buttons["combinedPlanPreview"].tap()
+        XCTAssertTrue(app.otherElements["reportPreview"].waitForExistence(timeout: 5))
+        app.buttons["Close"].tap(); app.buttons["Done"].tap()
+        tabItem(named: "Overview", in: app).tap()
+        XCTAssertTrue(app.buttons["overviewEmergencyTypePicker"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testGroupedDuplicateRemainsEditableWithoutLosingFocus() throws {
+        let app = launchEnglishApp()
+        let name = "Simulator group " + String(UUID().uuidString.prefix(6))
+        tabItem(named: "Supplies", in: app).tap()
+        for _ in 0..<2 {
+            app.buttons["addSupplyMenu"].tap(); app.buttons["New home item"].tap()
+            let field = app.textFields["Name"]
+            XCTAssertTrue(field.waitForExistence(timeout: 5)); field.tap(); field.typeText(name)
+            app.buttons["Save"].tap()
+        }
+        let scroll = app.scrollViews["suppliesScrollView"]
+        let search = app.descendants(matching: .any)["supplySearchField"]
+        scrollToHittable(search, in: scroll); search.tap(); search.typeText(name)
+        let group = app.buttons.matching(NSPredicate(format: "label == %@", name + " · 2 entries")).firstMatch
+        scrollToHittable(group, in: scroll); group.tap()
+        let details = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "supplyDetails-")).element(boundBy: 1)
+        XCTAssertTrue(details.waitForExistence(timeout: 5), app.debugDescription)
+        guard details.exists else { return }
+        scrollToHittable(details, in: scroll); details.tap()
+        let field = app.textFields.matching(NSPredicate(format: "value == %@", name)).firstMatch
+        scrollToHittable(field, in: scroll)
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        field.typeText(" renamed")
+        XCTAssertTrue(app.textFields.matching(NSPredicate(format: "value == %@", name + " renamed")).firstMatch.waitForExistence(timeout: 5))
+        tabItem(named: "Overview", in: app).tap()
+    }
+
+    @MainActor
+    func testAddingHomeRecommendationsDoesNotCreateAnotherWaterEntry() throws {
+        let app = launchEnglishApp()
+        tabItem(named: "Supplies", in: app).tap()
+        let scroll = app.scrollViews["suppliesScrollView"]
+        let add = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Stay home")).firstMatch
+        scrollToHittable(add, in: scroll); add.tap()
+        let search = app.descendants(matching: .any)["supplySearchField"]
+        scrollToHittable(search, in: scroll); search.tap(); search.typeText("Water")
+        XCTAssertEqual(app.staticTexts.matching(identifier: "Water").count, 1)
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@ AND label CONTAINS %@", "Water", " entries")).firstMatch.exists)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "supplyPackedStatus-")).count >= 1)
+        tabItem(named: "Overview", in: app).tap()
+        XCTAssertTrue(app.buttons["overviewEmergencyTypePicker"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testDocumentPhotoImportSurvivesRelaunch() throws {
+        let app = launchEnglishApp()
+        let documentName = "Simulator document " + String(UUID().uuidString.prefix(8))
+        tabItem(named: "Reports", in: app).tap()
+        app.buttons["documentLibraryButton"].tap()
+        app.buttons["addDocumentPhotos"].tap()
+        let image = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] %@", "Photo,")).firstMatch
+        XCTAssertTrue(image.waitForExistence(timeout: 120), app.debugDescription)
+        image.tap()
+        let title = app.textFields["documentTitle"]
+        XCTAssertTrue(title.waitForExistence(timeout: 8), app.debugDescription)
+        title.tap()
+        title.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 40) + documentName)
+        app.buttons["saveDocumentCopy"].tap()
+        XCTAssertTrue(app.buttons.containing(.staticText, identifier: documentName).firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        app.terminate(); app.launch()
+        tabItem(named: "Reports", in: app).tap(); app.buttons["documentLibraryButton"].tap()
+        let copy = app.buttons.containing(.staticText, identifier: documentName).firstMatch
+        XCTAssertTrue(copy.waitForExistence(timeout: 5)); copy.tap()
+        XCTAssertTrue(app.otherElements["reportPreview"].waitForExistence(timeout: 5))
+        app.buttons["Close"].tap(); app.buttons["Done"].tap()
+    }
+
+    @MainActor
+    func testReportsPreviewAndDocumentLibraryAreAvailableWithoutChangingExistingData() throws {
+        let app = launchEnglishApp()
+        let reports = tabItem(named: "Reports", in: app)
+        XCTAssertTrue(reports.waitForExistence(timeout: 5)); reports.tap()
+        let personal = app.switches["reportPersonalDetails"]
+        XCTAssertTrue(personal.waitForExistence(timeout: 5)); XCTAssertEqual(personal.value as? String, "0")
+        app.buttons["reportPreviewButton"].tap()
+        XCTAssertTrue(app.otherElements["reportPreview"].waitForExistence(timeout: 5))
+        app.buttons["Close"].tap()
+        app.buttons["documentLibraryButton"].tap()
+        XCTAssertTrue(app.buttons["addDocumentFile"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["addDocumentPhotos"].exists)
+        app.buttons["Done"].tap()
+        tabItem(named: "Overview", in: app).tap()
+        XCTAssertTrue(app.buttons["overviewEmergencyTypePicker"].waitForExistence(timeout: 5))
+    }
+
+
+    @MainActor
+    func testOverviewScenarioIsVisibleAtTopAndSharedWithPlan() throws {
+        let app = launchEnglishApp()
+        let overviewPicker = app.buttons["overviewEmergencyTypePicker"]
+        XCTAssertTrue(overviewPicker.waitForExistence(timeout: 5))
+        XCTAssertTrue(overviewPicker.isHittable)
+        XCTAssertLessThan(overviewPicker.frame.minY, app.buttons["homeEssentialHousehold"].frame.minY)
+        overviewPicker.tap()
+        app.buttons["Power outage"].tap()
+        XCTAssertTrue(overviewPicker.label.contains("Power outage"))
+        tabItem(named: "Plan", in: app).tap()
+        let planPicker = app.buttons["emergencyTypePicker"]
+        XCTAssertTrue(planPicker.waitForExistence(timeout: 5))
+        XCTAssertTrue(planPicker.label.contains("Power outage"))
+        planPicker.tap()
+        app.buttons["Flood"].tap()
+        tabItem(named: "Overview", in: app).tap()
+        XCTAssertTrue(overviewPicker.label.contains("Flood"))
+        XCTAssertTrue(overviewPicker.isHittable)
+    }
 
     @MainActor
     func testOptionalEquipmentIsQuietAndPlanSuggestionIsAvailable() throws {

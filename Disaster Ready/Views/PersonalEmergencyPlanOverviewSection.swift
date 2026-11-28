@@ -4,6 +4,7 @@ struct PersonalEmergencyPlanOverviewSection: View {
     let plan: HouseholdPlan
     let household: HouseholdProfile
     let language: AppLanguage
+    var openFamilyPlan: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -15,6 +16,13 @@ struct PersonalEmergencyPlanOverviewSection: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
+            if let openFamilyPlan {
+                Button(action: openFamilyPlan) {
+                    Label(L10n.pick(language: language, english: "Family plan: all scenarios and contacts", norwegian: "Familieplan: alle scenarioer og kontakter", thai: "แผนครอบครัว: ทุกสถานการณ์และผู้ติดต่อ"), systemImage: "person.3.sequence.fill")
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("openCombinedFamilyPlanButton")
+            }
             ForEach(HouseholdPlanSuggestion.steps(plan: plan, household: household, language: language)) { step in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(step.title).font(.headline)

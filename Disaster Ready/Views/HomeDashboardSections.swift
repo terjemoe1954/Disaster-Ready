@@ -10,7 +10,7 @@ enum HomeOfficialTool: String, CaseIterable, Identifiable {
 
 enum HomeNavigationPolicy {
     static let coreNavigationRequiresWeatherData = false
-    static let retainedTabs: [DashboardTab] = [.overview, .plan, .supplies, .contacts]
+    static let retainedTabs: [DashboardTab] = [.overview, .plan, .supplies, .contacts, .reports]
 }
 
 struct HomeEssentialOverviewSection: View {

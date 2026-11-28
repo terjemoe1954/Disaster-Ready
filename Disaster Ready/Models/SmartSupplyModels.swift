@@ -38,21 +38,22 @@ struct SmartSupplyPlan: Equatable, Sendable {
 }
 
 enum SupplyOwnershipMatcher {
+    static func isConfirmedAvailable(recommendation: SupplyRecommendation, in savedSupplies: [SupplyItem], language: AppLanguage) -> Bool {
+        let location = recommendation.listKind == .homePreparedness ? SupplyLocation.home : .car
+        return isConfirmedAvailable(recommendationName: recommendation.localizedName(in: language), in: savedSupplies.filter { $0.storageLocation == location.rawValue })
+    }
+
     static func isConfirmedAvailable(
         recommendationName: String,
         in savedSupplies: [SupplyItem]
     ) -> Bool {
-        let expected = normalized(recommendationName)
+        let expected = SupplyIdentity.normalize(recommendationName)
         guard !expected.isEmpty else { return false }
 
         return savedSupplies.contains { supply in
-            supply.isPacked && normalized(supply.name) == expected
+            supply.isPacked && SupplyIdentity.matches(supply.name, recommendationName)
         }
     }
 
-    private static func normalized(_ value: String) -> String {
-        value
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-    }
+
 }
